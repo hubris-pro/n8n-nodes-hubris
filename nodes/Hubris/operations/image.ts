@@ -5,6 +5,7 @@ import { withCostRub } from '../lib/cost';
 import { issueError, plural } from '../lib/issue';
 import type { Issue } from '../lib/issue';
 import { findCatalogModel, getModelId } from '../lib/models';
+import { parseProviderOptions, vendorOf } from '../lib/provider-options';
 import type { ImageCapabilities } from '../lib/models';
 import type { OperationHandler } from './types';
 
@@ -27,6 +28,22 @@ export interface ImageRequest {
 	references: string[];
 	mask?: string;
 	markup?: string;
+	/** The 'Provider Options' object, sent under the model's vendor. */
+	providerOptions?: IDataObject;
+}
+
+/**
+ * `provider.options` of POST /images/generations: the provider options under the model's
+ * vendor, and the FLUX mask under black-forest-labs, merged when both are there.
+ */
+export function imageProviderPart(r: Pick<ImageRequest, 'model' | 'mask' | 'providerOptions'>): IDataObject | undefined {
+	const options: IDataObject = {};
+	if (r.providerOptions) options[vendorOf(r.model)] = { ...r.providerOptions };
+	if (r.mask) {
+		const bfl = (options['black-forest-labs'] as IDataObject | undefined) ?? {};
+		options['black-forest-labs'] = { ...bfl, mask: r.mask };
+	}
+	return Object.keys(options).length ? { options } : undefined;
 }
 
 const imagePart = (url: string): IDataObject => ({ type: 'image_url', image_url: { url } });
@@ -46,9 +63,8 @@ export function buildImageBody(r: ImageRequest): IDataObject {
 	if (typeof o.seed === 'number' && o.seed !== 0) body.seed = o.seed;
 	if (r.references.length) body.input_references = r.references.map(imagePart);
 	if (r.markup) body.markup = imagePart(r.markup);
-	if (r.mask) {
-		body.provider = { options: { 'black-forest-labs': { mask: r.mask } } };
-	}
+	const provider = imageProviderPart(r);
+	if (provider) body.provider = provider;
 	return body;
 }
 
@@ -80,10 +96,16 @@ export function buildChatImageBody(r: ImageRequest): IDataObject {
 /** Input image count, mask and markup checked against the model's `image_capabilities`. */
 export function imageCapsError(
 	caps: ImageCapabilities | undefined,
-	r: Pick<ImageRequest, 'references' | 'mask' | 'markup'>,
+	r: Pick<ImageRequest, 'references' | 'mask' | 'markup' | 'providerOptions'>,
 	modelId: string,
 ): Issue | undefined {
 	if (!caps) return undefined;
+	if (r.providerOptions && caps.endpoint === CHAT_ENDPOINT) {
+		return {
+			message: `'Provider Options' is not available for ${modelId}, which draws in chat`,
+			description: "Clear 'Provider Options', or pick a model not marked 'draws in chat'.",
+		};
+	}
 	const count = r.references.length;
 	const refs = caps.input_references;
 	if (!refs || refs.max === 0) {
@@ -171,7 +193,9 @@ export const generate: OperationHandler = async (ctx, i) => {
 	for (const [idx, p] of inputs.entries()) {
 		references.push(await readImageInput(ctx, i, p, `'Input Images' item ${idx + 1}`));
 	}
-	const request: ImageRequest = { model, prompt, options, references };
+	const provider = parseProviderOptions(options.providerOptions);
+	if (provider.issue) throw issueError(ctx, i, provider.issue);
+	const request: ImageRequest = { model, prompt, options, references, providerOptions: provider.options };
 	if (typeof options.maskBinaryProperty === 'string' && options.maskBinaryProperty) {
 		request.mask = await binaryDataUrl(ctx, i, options.maskBinaryProperty);
 	}
