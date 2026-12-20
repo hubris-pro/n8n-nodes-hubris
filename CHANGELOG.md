@@ -2,6 +2,16 @@
 
 All notable changes to `n8n-nodes-hubris`. Versions follow [semver](https://semver.org); every version is published from GitHub Actions with npm provenance.
 
+## 0.4.0 — 2026-12-21
+
+### Added
+- **YouTube → Transcribe** (`POST /video/transcriptions`): a transcript of a public video by link, Exact (word for word with timestamps, optional speakers) or Fast (summary with key points). Returns `text`, `video`, `truncated` and `cost_rub`.
+- **Audio → Generate Speech**: **Input References** — voice samples up to the model's limit (binary field or https link), one picture, or one video link to make sound for; **Separate Tracks** splits one WAV or MP3 recording into speech, sound effects and music, each track in its own binary field. *Voice* is no longer required: it stays empty with samples, and the node asks for it on models with a voice list.
+- **Embedding → Embed**: **Input Images** are embedded together with the text into one vector, on models whose catalog row lists images.
+- **Video → Generate**: **Provider Options**, sent as `provider.options.<vendor>.parameters` and checked against `allowed_passthrough_parameters` of `GET /videos/models` (HeyGen avatars without `voice_id` are refused before the request); **Idempotency Key** sent as the `Idempotency-Key` header.
+- **Image → Generate**: **Provider Options**, sent as `provider.options.<vendor>` and merged with the FLUX mask.
+- Model lists mark speech models with voice samples, video voicing and track separation, and embedding models that take images.
+
 ## 0.3.2 — 2026-12-21
 
 ### Fixed

@@ -4,7 +4,7 @@ Official [n8n](https://n8n.io) community nodes for [Hubris](https://hubris.pro) 
 
 The package ships two nodes:
 
-- **Hubris** — a regular node with text, image, audio, video, embedding, rerank, decision and account operations. Can be used as a tool by AI Agents.
+- **Hubris** — a regular node with text, image, audio, video, YouTube, embedding, rerank, decision and account operations. Can be used as a tool by AI Agents.
 - **Hubris Chat Model** — a sub-node that plugs any text model from the Hubris catalog into the AI Agent, chains and other LangChain-style nodes.
 
 Documentation in Russian: https://hubris.pro/docs/integrations/n8n
@@ -34,12 +34,13 @@ The credential test calls `GET /v1/key`, so a wrong or disabled key is reported 
 | --- | --- | --- |
 | Text | Chat | `POST /chat/completions`. Simple prompt or full messages array, JSON mode / JSON Schema, reasoning effort, tools. **Attachments**: PDF and other documents (`file`), images, YouTube links or video files (`video_url`, with `processing`), voice recordings (`input_audio`, format from the file name; OpenAI models do not take FLAC and AAC). **Voice Answer**: models with audio output (`openai/gpt-audio`) answer with speech, returned as a WAV or MP3 file plus its transcript. |
 | Text | Response | `POST /responses`. Plain text or input items, instructions, JSON Schema output. |
-| Embedding | Embed | `POST /embeddings`. One text or a JSON array batch; one item per vector. |
-| Image | Generate | Creates or edits pictures. **Input Images** (binary fields or https links) for editing, combining or style references; aspect ratio, resolution, quality, transparent background, output format, seed; region edit by **mask** (FLUX 3.1) or **markup** (GPT Image 2.6). Models that draw in chat (Nano Banana, GPT-5 Image) are called through `/chat/completions` automatically. Each picture comes back as a binary field. |
+| Embedding | Embed | `POST /embeddings`. One text or a JSON array batch; one item per vector. **Input Images** (binary fields or https links) are embedded together with the text into one vector, on models marked *text and images*. |
+| Image | Generate | Creates or edits pictures. **Input Images** (binary fields or https links) for editing, combining or style references; aspect ratio, resolution, quality, transparent background, output format, seed; region edit by **mask** (FLUX 3.1) or **markup** (GPT Image 2.6); **Provider Options** (a JSON object sent as `provider.options.<vendor>`: `moderation` for GPT Image, `safety_tolerance` for FLUX, `style` for Recraft). Models that draw in chat (Nano Banana, GPT-5 Image) are called through `/chat/completions` automatically. Each picture comes back as a binary field. |
 | Audio | Transcribe | `POST /audio/transcriptions`. Reads an audio file from a binary field (wav, mp3, flac, m4a, ogg, webm, aac). **Identify Speakers** (`diarize`: the speaker number is in `segments[].speaker` and `words[].speaker` of Verbose JSON) and **Key Terms** (up to 1000). |
-| Audio | Generate Speech | `POST /audio/speech`. Voice from the model's list, speed, **Instructions** (how to speak, in plain words). Returns an MP3 or PCM file in a binary field (MP3 by default, PCM for models without MP3). |
-| Video | Generate | `POST /videos`. Prompt, first and last frame, **Input References** (up to 4: images by binary field or link, one video by https link), upscale factor and creativity for upscale models. Starts the job and returns its ID and status right away — the node never waits. |
+| Audio | Generate Speech | `POST /audio/speech`. Voice from the model's list, speed, **Instructions** (how to speak, in plain words). **Input References** for models marked *voice samples*: recordings of the voice to speak with (up to the model's limit, shown in the list), a picture, or a video link to make sound for (then *Voice* stays empty). **Separate Tracks** splits one recording into speech, sound effects and music, each in its own binary field. Returns an MP3 or PCM file in a binary field (MP3 by default, PCM for models without MP3). |
+| Video | Generate | `POST /videos`. Prompt, first and last frame, **Input References** (up to 4: images by binary field or link, one video by https link), upscale factor and creativity for upscale models, **Provider Options** (`provider.options.<vendor>.parameters`, checked against `allowed_passthrough_parameters` of `GET /videos/models`; HeyGen avatars need `voice_id`), **Idempotency Key** (a retried request returns the job already started). Starts the job and returns its ID and status right away — the node never waits. |
 | Video | Get | Checks a job by ID and downloads the MP4 once `status` is `completed`. Videos are stored for 72 hours. |
+| YouTube | Transcribe | `POST /video/transcriptions`. A public video by link: **Exact** — word-for-word transcript with `[HH:MM:SS]` timestamps, optionally with speakers; **Fast** — a summary with key points, several times cheaper on long videos. Returns `text`, `video` (`id`, `title`, `duration_sec`), `truncated` and `cost_rub`. Unavailable, live and over 4-hour videos are refused for free. |
 | Document | Rerank | `POST /rerank`. Sorts up to 1000 documents (one per line, or a JSON array of strings, `{text}` or `{text, image}`) by a query; returns `results` with `index` and `relevance_score`. |
 | Decision | Ask | `POST /decisions`. Yes/no (`noul`), choice and scale (`score`) questions about a text or JSON state, answered with probabilities in one request. |
 | Account | Get Key Info | `GET /key`: spending limit, usage in the current period, balance. |
@@ -70,6 +71,14 @@ Generate an article and a cover image, then post both to your CMS:
 **Answer a voice message.** A messenger trigger gives the recording in `data` → **Hubris → Text → Chat**, model `google/gemini-3.8-flash`, prompt `Reply to this message`, **Attachments** → *Audio* from `data`. Add **Voice Answer** with `openai/gpt-audio` to reply with speech.
 
 **Who said what.** **Hubris → Audio → Transcribe**, model `microsoft/mai-transcribe-2.5`, Response Format *Verbose JSON*, **Identify Speakers** on, **Key Terms** `Hubris, n8n`. Each item of `segments` and `words` carries `speaker`.
+
+**Notes from a webinar.** **Hubris → YouTube → Transcribe**, Video URL `{{ $json.link }}`, Mode *Fast* → **Hubris → Text → Chat** with `List the action items: {{ $json.text }}`.
+
+**Speak in your own voice.** **Hubris → Audio → Generate Speech**, model `bytedance-seed/seed-audio-1-5`, Voice empty, **Input References** → *Voice Sample* from the `data` binary field (a clean WAV or MP3 of the voice).
+
+**Find similar products by photo.** **Hubris → Embedding → Embed**, model `cohere/embed-v4`, Input `{{ $json.title }}`, **Input Images** → the product photo by URL → store `embedding` in your vector database.
+
+**A HeyGen avatar.** **Hubris → Video → Generate**, model `heygen/avatar-iv`, prompt the words to say, **Input References** → the face photo, **Provider Options** `{"voice_id": "<HeyGen voice ID>"}`, **Idempotency Key** `{{ $json.orderId }}`.
 
 **Edit a product photo.** **Hubris → Image → Generate**, model `black-forest-labs/flux-3-1-image`, prompt `A blue glass ball`, **Input Images** → the photo from `data`, **Mask Binary Field** `mask` (black image of the same size with the area to redraw in white).
 
