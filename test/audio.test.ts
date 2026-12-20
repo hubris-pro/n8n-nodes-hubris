@@ -135,3 +135,39 @@ describe('speech', () => {
 		expect(speechCapsError(undefined, { responseFormat: 'ogg' }, 'm')?.description).toBe('Choose one of: mp3, pcm, wav.');
 	});
 });
+
+describe('timestamp granularities', () => {
+	it('sends timestamp_granularities in the JSON body', () => {
+		expect(
+			buildTranscriptionBody({
+				model: 'openai/whisper-1',
+				data: 'AA',
+				format: 'mp3',
+				responseFormat: 'verbose_json',
+				timestampGranularities: ['segment', 'word'],
+			}),
+		).toEqual({
+			model: 'openai/whisper-1',
+			input_audio: { data: 'AA', format: 'mp3' },
+			response_format: 'verbose_json',
+			timestamp_granularities: ['segment', 'word'],
+		});
+	});
+
+	it('needs Verbose JSON and a model that lists the granularity', () => {
+		const whisper = { timestamp_granularities: ['word', 'segment'], response_formats: ['json', 'verbose_json'] };
+		expect(transcriptionCapsError(whisper, { timestampGranularities: ['word'], responseFormat: 'json' }, 'm')).toEqual({
+			message: "'Timestamp Granularities' needs 'Response Format' set to Verbose JSON",
+			description: "Set 'Response Format' to Verbose JSON: timestamps come only in that format.",
+		});
+		expect(
+			transcriptionCapsError({ timestamp_granularities: [] }, { timestampGranularities: ['word'], responseFormat: 'verbose_json' }, 'google/chirp-3'),
+		).toEqual({
+			message: "'Timestamp Granularities' word is not available for google/chirp-3",
+			description: "Clear 'Timestamp Granularities', or pick a model marked 'timestamps' in the 'Model' list.",
+		});
+		expect(
+			transcriptionCapsError(whisper, { timestampGranularities: ['segment', 'word'], responseFormat: 'verbose_json' }, 'm'),
+		).toBeUndefined();
+	});
+});

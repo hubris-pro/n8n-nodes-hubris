@@ -37,6 +37,7 @@ export interface TranscribeParams {
 	responseFormat?: string;
 	diarize?: boolean;
 	keyterms?: string[];
+	timestampGranularities?: string[];
 }
 
 /** JSON body of /audio/transcriptions. The audio goes as base64 in `input_audio`. */
@@ -48,15 +49,23 @@ export function buildTranscriptionBody(p: TranscribeParams): IDataObject {
 	if (p.responseFormat) body.response_format = p.responseFormat;
 	if (p.diarize) body.diarize = true;
 	if (p.keyterms?.length) body.keyterms = p.keyterms;
+	if (p.timestampGranularities?.length) body.timestamp_granularities = p.timestampGranularities;
 	return body;
 }
 
 /** What the model cannot do among the requested transcription options; undefined when all is fine. */
 export function transcriptionCapsError(
 	caps: TranscriptionCapabilities | undefined,
-	p: Pick<TranscribeParams, 'diarize' | 'keyterms' | 'responseFormat'>,
+	p: Pick<TranscribeParams, 'diarize' | 'keyterms' | 'responseFormat' | 'timestampGranularities'>,
 	modelId: string,
 ): Issue | undefined {
+	const granularities = p.timestampGranularities ?? [];
+	if (granularities.length && p.responseFormat !== 'verbose_json') {
+		return {
+			message: "'Timestamp Granularities' needs 'Response Format' set to Verbose JSON",
+			description: "Set 'Response Format' to Verbose JSON: timestamps come only in that format.",
+		};
+	}
 	const keyterms = p.keyterms?.length ?? 0;
 	if (keyterms > 1000) {
 		return {
@@ -83,6 +92,18 @@ export function transcriptionCapsError(
 			return {
 				message: `'Key Terms' has ${keyterms} terms, ${modelId} takes up to ${caps.keyterms_max}`,
 				description: `Keep the ${caps.keyterms_max} most important names and terms.`,
+			};
+		}
+	}
+	if (granularities.length) {
+		const takes = caps.timestamp_granularities ?? [];
+		const missing = granularities.find((g) => !takes.includes(g));
+		if (missing) {
+			return {
+				message: `'Timestamp Granularities' ${missing} is not available for ${modelId}`,
+				description: takes.length
+					? `Choose only: ${takes.join(', ')}.`
+					: "Clear 'Timestamp Granularities', or pick a model marked 'timestamps' in the 'Model' list.",
 			};
 		}
 	}
@@ -117,8 +138,11 @@ export const transcribe: OperationHandler = async (ctx, i) => {
 		responseFormat: (options.responseFormat as string) || undefined,
 		diarize: options.diarize === true,
 		keyterms: parseKeyterms(options.keyterms),
+		timestampGranularities: Array.isArray(options.timestampGranularities)
+			? (options.timestampGranularities as string[])
+			: [],
 	};
-	if (params.diarize || params.keyterms?.length) {
+	if (params.diarize || params.keyterms?.length || params.timestampGranularities?.length) {
 		const caps = (await findCatalogModel(ctx, 'transcription', model))?.transcription_capabilities;
 		const issue = transcriptionCapsError(caps, params, model);
 		if (issue) throw issueError(ctx, i, issue);
