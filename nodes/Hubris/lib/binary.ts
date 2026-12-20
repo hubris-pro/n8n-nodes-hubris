@@ -53,3 +53,80 @@ export function audioFormatFromBinary(binary: {
 export function dataUrlFromBinary(buffer: Buffer, mimeType: string): string {
 	return `data:${mimeType};base64,${buffer.toString('base64')}`;
 }
+
+/** Values of `input_audio.format` in /chat/completions. */
+export const CHAT_AUDIO_FORMATS = [
+	'wav',
+	'mp3',
+	'aiff',
+	'aac',
+	'ogg',
+	'flac',
+	'm4a',
+	'pcm16',
+	'pcm24',
+] as const;
+
+const CHAT_AUDIO_EXT: Record<string, string> = {
+	wav: 'wav',
+	mp3: 'mp3',
+	aiff: 'aiff',
+	aif: 'aiff',
+	aac: 'aac',
+	ogg: 'ogg',
+	oga: 'ogg',
+	opus: 'ogg',
+	flac: 'flac',
+	m4a: 'm4a',
+};
+
+/**
+ * Format of a voice recording for a chat message, from the file extension first,
+ * then the MIME type. WebM has no chat format: such files go to Transcribe instead.
+ */
+export function chatAudioFormatFromBinary(binary: {
+	fileName?: string;
+	mimeType?: string;
+}): string | undefined {
+	const ext = binary.fileName?.split('.').pop()?.toLowerCase();
+	if (ext && CHAT_AUDIO_EXT[ext]) return CHAT_AUDIO_EXT[ext];
+	const mime = binary.mimeType?.split(';')[0].trim().toLowerCase();
+	const fromMime = mime ? MIME_TO_FORMAT[mime] : undefined;
+	if (fromMime && fromMime !== 'webm') return fromMime;
+	if (mime === 'audio/aiff' || mime === 'audio/x-aiff') return 'aiff';
+	return undefined;
+}
+
+/** Wrap raw 16-bit little-endian mono PCM into a WAV container so the file plays anywhere. */
+export function wavFromPcm16(pcm: Buffer, sampleRate = 24000): Buffer {
+	const header = Buffer.alloc(44);
+	header.write('RIFF', 0, 'latin1');
+	header.writeUInt32LE(36 + pcm.length, 4);
+	header.write('WAVE', 8, 'latin1');
+	header.write('fmt ', 12, 'latin1');
+	header.writeUInt32LE(16, 16);
+	header.writeUInt16LE(1, 20);
+	header.writeUInt16LE(1, 22);
+	header.writeUInt32LE(sampleRate, 24);
+	header.writeUInt32LE(sampleRate * 2, 28);
+	header.writeUInt16LE(2, 32);
+	header.writeUInt16LE(16, 34);
+	header.write('data', 36, 'latin1');
+	header.writeUInt32LE(pcm.length, 40);
+	return Buffer.concat([header, pcm]);
+}
+
+const MIME_EXT: Record<string, string> = {
+	'image/png': 'png',
+	'image/jpeg': 'jpg',
+	'image/webp': 'webp',
+	'image/gif': 'gif',
+	'image/svg+xml': 'svg',
+};
+
+/** MIME type and extension of a generated image: the API's `media_type` first, magic bytes otherwise. */
+export function imageMimeOf(buffer: Buffer, mediaType?: string): { mime: string; ext: string } {
+	const mime = mediaType?.split(';')[0].trim().toLowerCase();
+	if (mime && MIME_EXT[mime]) return { mime, ext: MIME_EXT[mime] };
+	return detectImageMime(buffer);
+}

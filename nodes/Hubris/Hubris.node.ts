@@ -8,17 +8,21 @@ import type {
 	INodeTypeDescription,
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
-import { getVoicesForSelectedModel, searchModels, searchVideoModels } from './lib/models';
+import { getVoicesForSelectedModel, searchModels } from './lib/models';
 import { accountOperations } from './descriptions/account';
 import { audioOperations, audioSpeechFields, audioTranscribeFields } from './descriptions/audio';
+import { decisionsFields, decisionsOperations } from './descriptions/decisions';
 import { embeddingsFields, embeddingsOperations } from './descriptions/embeddings';
 import { imageFields, imageOperations } from './descriptions/image';
+import { rerankFields, rerankOperations } from './descriptions/rerank';
 import { textChatFields, textOperations, textResponsesFields } from './descriptions/text';
 import { videoGenerateFields, videoGetFields, videoOperations } from './descriptions/video';
 import * as account from './operations/account';
 import * as audio from './operations/audio';
+import * as decisions from './operations/decisions';
 import * as embeddings from './operations/embeddings';
 import * as image from './operations/image';
+import * as rerank from './operations/rerank';
 import * as text from './operations/text';
 import type { OperationHandler } from './operations/types';
 import * as video from './operations/video';
@@ -27,8 +31,10 @@ const operations: Record<string, OperationHandler> = {
 	'account.getKey': account.getKey,
 	'audio.speech': audio.speech,
 	'audio.transcribe': audio.transcribe,
+	'decisions.ask': decisions.ask,
 	'embeddings.embed': embeddings.embed,
 	'image.generate': image.generate,
+	'rerank.rerank': rerank.rerank,
 	'text.chat': text.chat,
 	'text.responses': text.responses,
 	'video.generate': video.generate,
@@ -44,7 +50,7 @@ export class Hubris implements INodeType {
 		version: [1],
 		subtitle: '={{ $parameter["operation"] + ": " + $parameter["resource"] }}',
 		description:
-			'Chat, images, audio, video and embeddings from 400+ models with one Hubris API key',
+			'Chat, images, audio, video, embeddings, rerank and decisions from 500+ models with one Hubris API key',
 		defaults: { name: 'Hubris' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
@@ -59,8 +65,10 @@ export class Hubris implements INodeType {
 				options: [
 					{ name: 'Account', value: 'account' },
 					{ name: 'Audio', value: 'audio' },
+					{ name: 'Decision', value: 'decisions' },
 					{ name: 'Embedding', value: 'embeddings' },
 					{ name: 'Image', value: 'image' },
+					{ name: 'Rerank', value: 'rerank' },
 					{ name: 'Text', value: 'text' },
 					{ name: 'Video', value: 'video' },
 				],
@@ -71,6 +79,10 @@ export class Hubris implements INodeType {
 			...textResponsesFields,
 			embeddingsOperations,
 			...embeddingsFields,
+			rerankOperations,
+			...rerankFields,
+			decisionsOperations,
+			...decisionsFields,
 			imageOperations,
 			...imageFields,
 			audioOperations,
@@ -124,7 +136,19 @@ export class Hubris implements INodeType {
 				this: ILoadOptionsFunctions,
 				filter?: string,
 			): Promise<INodeListSearchResult> {
-				return searchVideoModels(this, filter);
+				return searchModels(this, 'video', filter);
+			},
+			async searchRerankModels(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+			): Promise<INodeListSearchResult> {
+				return searchModels(this, 'rerank', filter);
+			},
+			async searchDecisionModels(
+				this: ILoadOptionsFunctions,
+				filter?: string,
+			): Promise<INodeListSearchResult> {
+				return searchModels(this, 'decisions', filter);
 			},
 		},
 	};

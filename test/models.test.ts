@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { matchesModality, toModelSearchItems, voicesToOptions } from '../nodes/Hubris/lib/models';
+import {
+	capabilityLabel,
+	matchesModality,
+	requiredVideoInputs,
+	toModelSearchItems,
+	voicesToOptions,
+} from '../nodes/Hubris/lib/models';
 
 describe('voicesToOptions', () => {
 	it('maps voice ids to options', () => {
@@ -23,9 +29,19 @@ describe('matchesModality', () => {
 		expect(matchesModality({ id: 'd', output_modalities: ['embeddings'] }, 'text')).toBe(false);
 	});
 
-	it('keeps only image-only rows for the image list', () => {
+	it('keeps image-only rows and chat models that declare image capabilities', () => {
 		expect(matchesModality({ id: 'a', output_modalities: ['image'] }, 'image')).toBe(true);
 		expect(matchesModality({ id: 'b', output_modalities: ['image', 'text'] }, 'image')).toBe(false);
+		expect(
+			matchesModality(
+				{
+					id: 'google/gemini-nano-banana-3',
+					output_modalities: ['image', 'text'],
+					image_capabilities: { endpoint: '/v1/chat/completions' },
+				},
+				'image',
+			),
+		).toBe(true);
 	});
 
 	it('describes per-unit pricing', () => {
@@ -80,5 +96,63 @@ describe('toModelSearchItems', () => {
 			'GPT-4o mini',
 			'MAI Voice 2 Flash',
 		]);
+	});
+});
+
+describe('capabilityLabel', () => {
+	it('describes image editing, region edit and transparency', () => {
+		expect(
+			capabilityLabel({
+				id: 'x',
+				image_capabilities: {
+					input_references: { min: 0, max: 10 },
+					region_edit: 'mask',
+					background: ['auto', 'transparent'],
+				},
+			}),
+		).toBe('edits up to 10 images · region edit: mask · transparent background');
+	});
+
+	it('marks edit-only image models', () => {
+		expect(
+			capabilityLabel({ id: 'x', image_capabilities: { input_references: { min: 1, max: 1 } } }),
+		).toBe('needs 1 input image');
+	});
+
+	it('marks video models that need a source and upscale', () => {
+		expect(
+			capabilityLabel({
+				id: 'x',
+				video_capabilities: { required_input: ['video'], upscale_factor: { min: 1.5, max: 3 } },
+			}),
+		).toBe('needs a source video · upscale ×1.5–3');
+	});
+
+	it('describes speech and transcription limits', () => {
+		expect(
+			capabilityLabel({
+				id: 'x',
+				speech_capabilities: { speed: { min: 0.5, max: 2 }, instructions: true },
+			}),
+		).toBe('speed 0.5–2 · instructions');
+		expect(
+			capabilityLabel({
+				id: 'y',
+				transcription_capabilities: { diarize: true, keyterms_max: 1000 },
+			}),
+		).toBe('speaker labels · key terms up to 1000');
+	});
+
+	it('returns undefined when there is nothing to say', () => {
+		expect(capabilityLabel({ id: 'x' })).toBeUndefined();
+	});
+});
+
+describe('requiredVideoInputs', () => {
+	it('reads both catalog shapes and drops inputs the API cannot take', () => {
+		expect(requiredVideoInputs({ required_input: ['image', 'audio'] })).toEqual(['image']);
+		expect(requiredVideoInputs({ required_input: 'video' })).toEqual(['video']);
+		expect(requiredVideoInputs({ required_input: null })).toEqual([]);
+		expect(requiredVideoInputs(undefined)).toEqual([]);
 	});
 });

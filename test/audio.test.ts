@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import {
+	buildSpeechBody,
+	buildTranscriptionBody,
+	defaultSpeechFormat,
+	parseKeyterms,
+	speechCapsError,
+	transcriptionCapsError,
+} from '../nodes/Hubris/operations/audio';
+
+describe('buildTranscriptionBody', () => {
+	it('sends diarize and keyterms with base64 audio in JSON', () => {
+		expect(
+			buildTranscriptionBody({
+				model: 'microsoft/mai-transcribe-2.5',
+				data: 'SUQz',
+				format: 'mp3',
+				responseFormat: 'verbose_json',
+				diarize: true,
+				keyterms: ['Hubris'],
+			}),
+		).toEqual({
+			model: 'microsoft/mai-transcribe-2.5',
+			input_audio: { data: 'SUQz', format: 'mp3' },
+			response_format: 'verbose_json',
+			diarize: true,
+			keyterms: ['Hubris'],
+		});
+	});
+
+	it('leaves unset options out', () => {
+		expect(buildTranscriptionBody({ model: 'openai/whisper-1', data: 'AA', format: 'wav' })).toEqual({
+			model: 'openai/whisper-1',
+			input_audio: { data: 'AA', format: 'wav' },
+		});
+	});
+});
+
+describe('parseKeyterms', () => {
+	it('splits by commas and new lines', () => {
+		expect(parseKeyterms('Hubris, n8n\nWildberries ,')).toEqual(['Hubris', 'n8n', 'Wildberries']);
+	});
+
+	it('reads a JSON array', () => {
+		expect(parseKeyterms('["a, b", "c"]')).toEqual(['a, b', 'c']);
+	});
+
+	it('returns an empty list for nothing', () => {
+		expect(parseKeyterms('')).toEqual([]);
+		expect(parseKeyterms(undefined)).toEqual([]);
+	});
+});
+
+describe('transcriptionCapsError', () => {
+	const caps = { diarize: false, keyterms_max: 100, response_formats: ['json', 'verbose_json'] };
+
+	it('refuses speaker labels on a model without them', () => {
+		expect(transcriptionCapsError(caps, { diarize: true })).toMatch(/does not label speakers/);
+	});
+
+	it('refuses more key terms than the model takes', () => {
+		const keyterms = Array.from({ length: 101 }, (_, i) => `t${i}`);
+		expect(transcriptionCapsError(caps, { keyterms })).toMatch(/up to 100 key terms, got 101/);
+	});
+
+	it('caps key terms at 1000 even without a catalog row', () => {
+		const keyterms = Array.from({ length: 1001 }, (_, i) => `t${i}`);
+		expect(transcriptionCapsError(undefined, { keyterms })).toMatch(/up to 1000/);
+	});
+
+	it('passes a request the model can do', () => {
+		expect(
+			transcriptionCapsError({ diarize: true, keyterms_max: 1000 }, { diarize: true, keyterms: ['a'] }),
+		).toBeUndefined();
+	});
+});
+
+describe('speech', () => {
+	it('sends instructions and a non-default speed', () => {
+		expect(
+			buildSpeechBody({
+				model: 'bytedance-seed/seed-tts-3-0',
+				input: 'Hi',
+				voice: 'v',
+				responseFormat: 'mp3',
+				speed: 1.1,
+				instructions: '  Calm and warm ',
+			}),
+		).toEqual({
+			model: 'bytedance-seed/seed-tts-3-0',
+			input: 'Hi',
+			voice: 'v',
+			response_format: 'mp3',
+			speed: 1.1,
+			instructions: 'Calm and warm',
+		});
+	});
+
+	it('checks speed range and instructions against the model', () => {
+		const caps = { speed: { min: 0.7, max: 1.2 }, instructions: false, response_formats: ['mp3', 'pcm'] };
+		expect(speechCapsError(caps, { speed: 1.5, responseFormat: 'mp3' })).toMatch(/between 0.7 and 1.2/);
+		expect(speechCapsError(caps, { instructions: 'calm', responseFormat: 'mp3' })).toMatch(/Instructions/);
+		expect(speechCapsError(caps, { responseFormat: 'wav' })).toMatch(/only mp3, pcm/);
+		expect(speechCapsError({ speed: null }, { speed: 1.2, responseFormat: 'mp3' })).toMatch(/Speed/);
+		expect(speechCapsError(caps, { speed: 1, responseFormat: 'mp3' })).toBeUndefined();
+	});
+
+	it('picks MP3, else WAV, else the first format', () => {
+		expect(defaultSpeechFormat(undefined)).toBe('mp3');
+		expect(defaultSpeechFormat({ response_formats: ['mp3', 'pcm'] })).toBe('mp3');
+		expect(defaultSpeechFormat({ response_formats: ['pcm', 'wav'] })).toBe('wav');
+		expect(defaultSpeechFormat({ response_formats: ['pcm'] })).toBe('pcm');
+	});
+});
