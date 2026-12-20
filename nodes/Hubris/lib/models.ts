@@ -213,6 +213,7 @@ export function capabilityLabel(model: CatalogModel): string | undefined {
 	if (stt) {
 		if (stt.diarize) notes.push('speaker labels');
 		if (stt.keyterms_max) notes.push(`key terms up to ${stt.keyterms_max}`);
+		if (stt.timestamp_granularities?.length) notes.push(`timestamps: ${stt.timestamp_granularities.join(', ')}`);
 	}
 	const takesImages =
 		model.rerank_capabilities?.inputs?.includes('image') ||

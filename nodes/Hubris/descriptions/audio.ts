@@ -97,6 +97,18 @@ export const audioTranscribeFields: INodeProperties[] = [
 				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 2 },
 				description: 'Sampling temperature between 0 and 1',
 			},
+			{
+				displayName: 'Timestamp Granularities',
+				name: 'timestampGranularities',
+				type: 'multiOptions',
+				default: [],
+				options: [
+					{ name: 'Segment', value: 'segment', description: 'Start and end of each phrase in segments[]' },
+					{ name: 'Word', value: 'word', description: 'Start and end of each word in words[]' },
+				],
+				description:
+					"Timestamps to add to Verbose JSON, on models marked 'timestamps' in the list. Set 'Response Format' to Verbose JSON.",
+			},
 		],
 	},
 ];
