@@ -168,6 +168,15 @@ describe('speech capability labels', () => {
 	});
 });
 
+describe('Separate Tracks and WAV', () => {
+	it('refuses WAV tracks, which the API does not return', () => {
+		expect(speechReferencesError(seedAudio, { references: [sample()], separateTracks: true, responseFormat: 'wav' }, seedAudio.id)).toEqual({
+			message: "'Separate Tracks' returns MP3 or PCM tracks, not WAV",
+			description: "Set 'Response Format' to MP3 or PCM.",
+		});
+	});
+});
+
 describe('speechReferencesError size limits', () => {
 	it('refuses links over 2048 characters and samples over 35 MB together', () => {
 		const longUrl = `https://example.com/${'a'.repeat(2050)}.wav`;
