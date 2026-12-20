@@ -193,10 +193,16 @@ const SEPARATE_TRACKS_TIMEOUT_MS = 600_000;
  */
 export function speechReferencesError(
 	model: CatalogModel | undefined,
-	p: Pick<SpeechParams, 'voice' | 'references' | 'separateTracks'>,
+	p: Pick<SpeechParams, 'voice' | 'references' | 'separateTracks' | 'responseFormat'>,
 	modelId: string,
 ): Issue | undefined {
 	const refs = p.references ?? [];
+	if (p.separateTracks && p.responseFormat === 'wav') {
+		return {
+			message: "'Separate Tracks' returns MP3 or PCM tracks, not WAV",
+			description: "Set 'Response Format' to MP3 or PCM.",
+		};
+	}
 	if (refs.length > 8) {
 		return {
 			message: `'Input References' has ${refs.length} items, the limit is 8`,
@@ -311,8 +317,8 @@ export function speechReferencesError(
 	return undefined;
 }
 
-/** Formats /audio/speech accepts; the catalog may list more (wav), which the API refuses. */
-const SPEECH_FORMATS = ['mp3', 'pcm'];
+/** Formats /audio/speech accepts. The API builds WAV from the provider's PCM for every model. */
+const SPEECH_FORMATS = ['mp3', 'pcm', 'wav'];
 
 /** The model's catalog formats that /audio/speech accepts. */
 function speechFormats(caps: SpeechCapabilities | undefined): string[] {
@@ -357,15 +363,17 @@ export function speechCapsError(
 	return undefined;
 }
 
-/** MP3 when the model has it or the catalog does not say, else PCM. */
+/** MP3 when the model has it or the catalog does not say, else WAV (plays anywhere), else PCM. */
 export function defaultSpeechFormat(caps: SpeechCapabilities | undefined): string {
 	const formats = speechFormats(caps);
-	return !formats.length || formats.includes('mp3') ? 'mp3' : 'pcm';
+	if (!formats.length || formats.includes('mp3')) return 'mp3';
+	return formats.includes('wav') ? 'wav' : 'pcm';
 }
 
 const SPEECH_FILE: Record<string, { ext: string; mime: string }> = {
 	mp3: { ext: 'mp3', mime: 'audio/mpeg' },
 	pcm: { ext: 'pcm', mime: 'audio/pcm' },
+	wav: { ext: 'wav', mime: 'audio/wav' },
 };
 
 const TRACK_EXT: Record<string, string> = {
@@ -451,7 +459,11 @@ export const speech: OperationHandler = async (ctx, i) => {
 
 	const row = await findCatalogModel(ctx, 'speech', model);
 	const caps = row?.speech_capabilities;
-	if (!options.responseFormat) params.responseFormat = defaultSpeechFormat(caps);
+	if (!options.responseFormat) {
+		const format = defaultSpeechFormat(caps);
+		// Tracks come only as MP3 or PCM.
+		params.responseFormat = params.separateTracks && format === 'wav' ? 'pcm' : format;
+	}
 	const issue = speechReferencesError(row, params, model) ?? speechCapsError(caps, params, model);
 	if (issue) throw issueError(ctx, i, issue);
 
