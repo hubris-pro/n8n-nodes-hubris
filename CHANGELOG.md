@@ -2,6 +2,18 @@
 
 All notable changes to `n8n-nodes-hubris`. Versions follow [semver](https://semver.org); every version is published from GitHub Actions with npm provenance.
 
+## 0.4.1 — 2026-12-21
+
+### Added
+- **Audio → Transcribe**: **Timestamp Granularities** (`segment`, `word`) for Verbose JSON, checked against the model's `transcription_capabilities`.
+- **Image → Generate**: **Frame Count** (2–64) and **Frame Duration** (20–2000 ms) for animated GIF, on models that list GIF.
+- **Text → Chat**: **Fallback Models** (`models`, up to 10), **Tool Choice**, **Parallel Tool Calls** and **Seed**.
+- **Account**: **Get Usage** (`GET /usage`), **Get Credits** (`GET /credits`) and **Get Transactions** (`GET /transactions`, paged, one item per transaction).
+
+### Changed
+- **Image → Generate**: an output format the model does not list in its catalog row now stops the node before the request; workflows with such a format need it changed or cleared.
+- **Audio → Generate Speech**: WAV is offered again, since the API now serves it for every model; it is the default for models without MP3.
+
 ## 0.4.0 — 2026-12-21
 
 ### Added
