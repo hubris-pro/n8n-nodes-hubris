@@ -51,7 +51,7 @@ export const audioTranscribeFields: INodeProperties[] = [
 				type: 'boolean',
 				default: false,
 				description:
-					'Whether to label who speaks. With Verbose JSON the speaker number is in segments[].speaker and words[].speaker. Only models with "speaker labels" in the list.',
+					"Whether to label who speaks. With Verbose JSON the speaker number is in segments[].speaker and words[].speaker. Only models with 'speaker labels' in the list.",
 			},
 			{
 				displayName: 'Key Terms',
@@ -59,7 +59,7 @@ export const audioTranscribeFields: INodeProperties[] = [
 				type: 'string',
 				typeOptions: { rows: 2 },
 				default: '',
-				placeholder: 'Hubris, n8n, Wildberries',
+				placeholder: 'e.g. Hubris, n8n, Wildberries',
 				description:
 					'Names and terms the model should recognize, comma- or newline-separated (up to 1000; the model limit is shown in the list)',
 			},
@@ -68,7 +68,7 @@ export const audioTranscribeFields: INodeProperties[] = [
 				name: 'language',
 				type: 'string',
 				default: '',
-				placeholder: 'en',
+				placeholder: 'e.g. en',
 				description: 'Language of the audio as an ISO-639-1 code. Improves accuracy and speed.',
 			},
 			{
@@ -138,9 +138,9 @@ export const audioSpeechFields: INodeProperties[] = [
 				type: 'string',
 				typeOptions: { rows: 2 },
 				default: '',
-				placeholder: 'Calm and warm, like an evening news anchor',
+				placeholder: 'e.g. Calm and warm, like an evening news anchor',
 				description:
-					'How to speak, in plain words. Only models with "instructions" in the list.',
+					"How to speak, in plain words. Only models with 'instructions' in the list.",
 			},
 			binaryPropertyOutput('data'),
 			{

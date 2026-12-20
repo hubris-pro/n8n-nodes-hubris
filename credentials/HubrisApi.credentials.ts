@@ -54,7 +54,7 @@ export class HubrisApi implements ICredentialType {
 			name: 'customBaseUrl',
 			type: 'string',
 			default: '',
-			placeholder: 'https://example.com/v1',
+			placeholder: 'e.g. https://example.com/v1',
 			displayOptions: { show: { baseUrl: [BASE_URL_CUSTOM] } },
 		},
 	];
