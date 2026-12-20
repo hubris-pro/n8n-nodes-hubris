@@ -1,6 +1,8 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 import { hubrisRequest, hubrisRequestBinary } from '../lib/api';
+import { issueError } from '../lib/issue';
+import type { Issue } from '../lib/issue';
 import { chatAudioFormatFromBinary, dataUrlFromBinary, wavFromPcm16 } from '../lib/binary';
 import { withCostRub } from '../lib/cost';
 import { getModelId } from '../lib/models';
@@ -86,9 +88,12 @@ export function attachmentPart(a: ResolvedAttachment): IDataObject {
 }
 
 /** OpenAI models reject FLAC and AAC recordings; say so before the request is sent. */
-export function audioFormatError(modelId: string, format: string): string | undefined {
+export function audioFormatError(modelId: string, format: string): Issue | undefined {
 	if (modelId.startsWith('openai/') && (format === 'flac' || format === 'aac')) {
-		return `OpenAI models do not accept ${format} recordings. Convert the file to wav or mp3.`;
+		return {
+			message: `${modelId} does not take ${format} recordings in 'Attachments'`,
+			description: 'Convert the recording to wav or mp3, or pick a model of another vendor.',
+		};
 	}
 	return undefined;
 }
@@ -111,11 +116,15 @@ async function resolveAttachment(
 	a: AttachmentParams,
 ): Promise<ResolvedAttachment> {
 	const type = a.type ?? 'file';
-	const fail = (message: string) => new NodeOperationError(ctx.getNode(), message, { itemIndex: i });
 	const fromUrl = type !== 'audio' && a.source === 'url';
 	if (fromUrl) {
 		const url = (a.url ?? '').trim();
-		if (!/^https?:\/\//i.test(url)) throw fail(`Attachment URL must start with https:// (got "${url}")`);
+		if (!/^https?:\/\//i.test(url)) {
+			throw issueError(ctx, i, {
+				message: `'Attachments': the URL must start with https:// (got '${url}')`,
+				description: "Use a public link, or set 'Attachment Source' to 'Binary Field'.",
+			});
+		}
 		return { type, url, fileName: a.fileName, detail: a.imageDetail, processing: a.processing };
 	}
 	const field = a.binaryPropertyName || 'data';
@@ -125,12 +134,13 @@ async function resolveAttachment(
 		const format =
 			a.audioFormat && a.audioFormat !== 'auto' ? a.audioFormat : chatAudioFormatFromBinary(binary);
 		if (!format) {
-			throw fail(
-				`Cannot tell the format of "${binary.fileName ?? field}". Set Audio Format, or use Audio → Transcribe for WebM recordings.`,
-			);
+			throw issueError(ctx, i, {
+				message: `Cannot tell the audio format of '${binary.fileName ?? field}' in 'Attachments'`,
+				description: "Set 'Audio Format'. WebM recordings go to Audio → Transcribe instead.",
+			});
 		}
-		const formatError = audioFormatError(model, format);
-		if (formatError) throw fail(formatError);
+		const formatIssue = audioFormatError(model, format);
+		if (formatIssue) throw issueError(ctx, i, formatIssue);
 		return { type, base64: buffer.toString('base64'), format };
 	}
 	const fallbackMime = { file: 'application/pdf', image: 'image/png', video: 'video/mp4' }[type];
@@ -279,7 +289,10 @@ async function voiceAnswer(
 	});
 	const result = collectAudioStream(buffer.toString('utf8'));
 	if (result.error) {
-		throw new NodeOperationError(ctx.getNode(), result.error, { itemIndex: i });
+		throw issueError(ctx, i, {
+			message: result.error,
+			description: "The model stopped the voice answer. Run the node again, or turn 'Voice Answer' off.",
+		});
 	}
 	const json: IDataObject = {
 		text: result.text,

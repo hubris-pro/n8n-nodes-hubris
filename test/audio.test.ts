@@ -55,22 +55,26 @@ describe('transcriptionCapsError', () => {
 	const caps = { diarize: false, keyterms_max: 100, response_formats: ['json', 'verbose_json'] };
 
 	it('refuses speaker labels on a model without them', () => {
-		expect(transcriptionCapsError(caps, { diarize: true })).toMatch(/does not label speakers/);
+		expect(transcriptionCapsError(caps, { diarize: true }, 'm')).toEqual({
+			message: "'Identify Speakers' is not available for m",
+			description:
+				"Turn 'Identify Speakers' off, or pick a model marked 'speaker labels' in the 'Model' list.",
+		});
 	});
 
 	it('refuses more key terms than the model takes', () => {
 		const keyterms = Array.from({ length: 101 }, (_, i) => `t${i}`);
-		expect(transcriptionCapsError(caps, { keyterms })).toMatch(/up to 100 key terms, got 101/);
+		expect(transcriptionCapsError(caps, { keyterms }, 'm')?.message).toBe("'Key Terms' has 101 terms, m takes up to 100");
 	});
 
 	it('caps key terms at 1000 even without a catalog row', () => {
 		const keyterms = Array.from({ length: 1001 }, (_, i) => `t${i}`);
-		expect(transcriptionCapsError(undefined, { keyterms })).toMatch(/up to 1000/);
+		expect(transcriptionCapsError(undefined, { keyterms }, 'm')?.message).toMatch(/the limit is 1000/);
 	});
 
 	it('passes a request the model can do', () => {
 		expect(
-			transcriptionCapsError({ diarize: true, keyterms_max: 1000 }, { diarize: true, keyterms: ['a'] }),
+			transcriptionCapsError({ diarize: true, keyterms_max: 1000 }, { diarize: true, keyterms: ['a'] }, 'm'),
 		).toBeUndefined();
 	});
 });
@@ -98,11 +102,20 @@ describe('speech', () => {
 
 	it('checks speed range and instructions against the model', () => {
 		const caps = { speed: { min: 0.7, max: 1.2 }, instructions: false, response_formats: ['mp3', 'pcm'] };
-		expect(speechCapsError(caps, { speed: 1.5, responseFormat: 'mp3' })).toMatch(/between 0.7 and 1.2/);
-		expect(speechCapsError(caps, { instructions: 'calm', responseFormat: 'mp3' })).toMatch(/Instructions/);
-		expect(speechCapsError(caps, { responseFormat: 'wav' })).toMatch(/only mp3, pcm/);
-		expect(speechCapsError({ speed: null }, { speed: 1.2, responseFormat: 'mp3' })).toMatch(/Speed/);
-		expect(speechCapsError(caps, { speed: 1, responseFormat: 'mp3' })).toBeUndefined();
+		expect(speechCapsError(caps, { speed: 1.5, responseFormat: 'mp3' }, 'm')).toEqual({
+			message: "'Speed' 1.5 is out of range for m",
+			description: 'Use a value from 0.7 to 1.2.',
+		});
+		expect(speechCapsError(caps, { instructions: 'calm', responseFormat: 'mp3' }, 'm')?.message).toBe(
+			"'Instructions' is not available for m",
+		);
+		expect(speechCapsError(caps, { responseFormat: 'wav' }, 'm')?.description).toBe(
+			'Choose one of: mp3, pcm.',
+		);
+		expect(speechCapsError({ speed: null }, { speed: 1.2, responseFormat: 'mp3' }, 'm')?.message).toBe(
+			"'Speed' is not available for m",
+		);
+		expect(speechCapsError(caps, { speed: 1, responseFormat: 'mp3' }, 'm')).toBeUndefined();
 	});
 
 	it('picks MP3, else WAV, else the first format', () => {

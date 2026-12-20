@@ -1,8 +1,9 @@
 import type { IDataObject } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
 import { hubrisRequest, hubrisRequestBinary } from '../lib/api';
 import { audioFormatFromBinary } from '../lib/binary';
 import { withCostRub } from '../lib/cost';
+import { issueError } from '../lib/issue';
+import type { Issue } from '../lib/issue';
 import { findCatalogModel, getModelId } from '../lib/models';
 import type { SpeechCapabilities, TranscriptionCapabilities } from '../lib/models';
 import type { OperationHandler } from './types';
@@ -54,21 +55,43 @@ export function buildTranscriptionBody(p: TranscribeParams): IDataObject {
 export function transcriptionCapsError(
 	caps: TranscriptionCapabilities | undefined,
 	p: Pick<TranscribeParams, 'diarize' | 'keyterms' | 'responseFormat'>,
-): string | undefined {
+	modelId: string,
+): Issue | undefined {
 	const keyterms = p.keyterms?.length ?? 0;
-	if (keyterms > 1000) return `Key Terms accepts up to 1000 terms, got ${keyterms}`;
+	if (keyterms > 1000) {
+		return {
+			message: `'Key Terms' has ${keyterms} terms, the limit is 1000`,
+			description: 'Keep the 1000 most important names and terms.',
+		};
+	}
 	if (!caps) return undefined;
 	if (p.diarize && caps.diarize === false) {
-		return 'This model does not label speakers. Pick a model with "speaker labels" in the list.';
+		return {
+			message: `'Identify Speakers' is not available for ${modelId}`,
+			description:
+				"Turn 'Identify Speakers' off, or pick a model marked 'speaker labels' in the 'Model' list.",
+		};
 	}
 	if (keyterms) {
-		if (!caps.keyterms_max) return 'This model does not accept key terms';
+		if (!caps.keyterms_max) {
+			return {
+				message: `'Key Terms' is not available for ${modelId}`,
+				description: "Clear 'Key Terms', or pick a model marked 'key terms' in the 'Model' list.",
+			};
+		}
 		if (keyterms > caps.keyterms_max) {
-			return `This model accepts up to ${caps.keyterms_max} key terms, got ${keyterms}`;
+			return {
+				message: `'Key Terms' has ${keyterms} terms, ${modelId} takes up to ${caps.keyterms_max}`,
+				description: `Keep the ${caps.keyterms_max} most important names and terms.`,
+			};
 		}
 	}
-	if (p.responseFormat && caps.response_formats?.length && !caps.response_formats.includes(p.responseFormat)) {
-		return `This model returns only ${caps.response_formats.join(', ')}`;
+	const formats = caps.response_formats ?? [];
+	if (p.responseFormat && formats.length && !formats.includes(p.responseFormat)) {
+		return {
+			message: `'Response Format' ${p.responseFormat} is not available for ${modelId}`,
+			description: `Choose one of: ${formats.join(', ')}.`,
+		};
 	}
 	return undefined;
 }
@@ -80,11 +103,10 @@ export const transcribe: OperationHandler = async (ctx, i) => {
 	const binary = ctx.helpers.assertBinaryData(i, field);
 	const format = audioFormatFromBinary(binary);
 	if (!format) {
-		throw new NodeOperationError(
-			ctx.getNode(),
-			'Unsupported audio format. Use wav, mp3, flac, m4a, ogg, webm or aac.',
-			{ itemIndex: i },
-		);
+		throw issueError(ctx, i, {
+			message: `Cannot tell the audio format of '${binary.fileName ?? field}'`,
+			description: 'Use a file named .wav, .mp3, .flac, .m4a, .ogg, .webm or .aac.',
+		});
 	}
 	const params: Omit<TranscribeParams, 'data'> = {
 		model,
@@ -98,8 +120,8 @@ export const transcribe: OperationHandler = async (ctx, i) => {
 	};
 	if (params.diarize || params.keyterms?.length) {
 		const caps = (await findCatalogModel(ctx, 'transcription', model))?.transcription_capabilities;
-		const error = transcriptionCapsError(caps, params);
-		if (error) throw new NodeOperationError(ctx.getNode(), error, { itemIndex: i });
+		const issue = transcriptionCapsError(caps, params, model);
+		if (issue) throw issueError(ctx, i, issue);
 	}
 	const buffer = await ctx.helpers.getBinaryDataBuffer(i, field);
 	const body = buildTranscriptionBody({ ...params, data: buffer.toString('base64') });
@@ -137,19 +159,35 @@ export function buildSpeechBody(p: SpeechParams): IDataObject {
 export function speechCapsError(
 	caps: SpeechCapabilities | undefined,
 	p: Pick<SpeechParams, 'speed' | 'instructions' | 'responseFormat'>,
-): string | undefined {
+	modelId: string,
+): Issue | undefined {
 	if (!caps) return undefined;
 	if (typeof p.speed === 'number' && p.speed !== 1) {
-		if (!caps.speed) return 'This model does not support Speed';
+		if (!caps.speed) {
+			return {
+				message: `'Speed' is not available for ${modelId}`,
+				description: "Set 'Speed' to 1, or pick a model with a speed range in the 'Model' list.",
+			};
+		}
 		if (p.speed < caps.speed.min || p.speed > caps.speed.max) {
-			return `Speed for this model must be between ${caps.speed.min} and ${caps.speed.max}, got ${p.speed}`;
+			return {
+				message: `'Speed' ${p.speed} is out of range for ${modelId}`,
+				description: `Use a value from ${caps.speed.min} to ${caps.speed.max}.`,
+			};
 		}
 	}
 	if (p.instructions?.trim() && caps.instructions === false) {
-		return 'This model does not support Instructions';
+		return {
+			message: `'Instructions' is not available for ${modelId}`,
+			description: "Clear 'Instructions', or pick a model marked 'instructions' in the 'Model' list.",
+		};
 	}
-	if (caps.response_formats?.length && !caps.response_formats.includes(p.responseFormat)) {
-		return `This model returns only ${caps.response_formats.join(', ')}. Change Response Format.`;
+	const formats = caps.response_formats ?? [];
+	if (formats.length && !formats.includes(p.responseFormat)) {
+		return {
+			message: `'Response Format' ${p.responseFormat} is not available for ${modelId}`,
+			description: `Choose one of: ${formats.join(', ')}.`,
+		};
 	}
 	return undefined;
 }
@@ -184,8 +222,8 @@ export const speech: OperationHandler = async (ctx, i) => {
 
 	const caps = (await findCatalogModel(ctx, 'speech', model))?.speech_capabilities;
 	if (!options.responseFormat) params.responseFormat = defaultSpeechFormat(caps);
-	const error = speechCapsError(caps, params);
-	if (error) throw new NodeOperationError(ctx.getNode(), error, { itemIndex: i });
+	const issue = speechCapsError(caps, params, model);
+	if (issue) throw issueError(ctx, i, issue);
 
 	const { buffer, contentType } = await hubrisRequestBinary(ctx, {
 		method: 'POST',

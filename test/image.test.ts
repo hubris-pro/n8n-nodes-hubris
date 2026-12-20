@@ -90,23 +90,35 @@ describe('imageCapsError', () => {
 	it('requires images for edit-only models', () => {
 		expect(
 			imageCapsError({ input_references: { min: 1, max: 8 } }, { references: [] }, 'krea/k3-edit'),
-		).toBe('krea/k3-edit needs at least 1 input image');
+		).toEqual({
+			message: "krea/k3-edit needs at least 1 image in 'Input Images'",
+			description: "Add the picture to work on in 'Input Images'.",
+		});
 	});
 
 	it('refuses more images than the model takes', () => {
 		expect(
 			imageCapsError({ input_references: { min: 0, max: 1 } }, { references: [ref, ref, ref] }, 'recraft/recraft-v4'),
-		).toBe('recraft/recraft-v4 accepts up to 1 input image, got 3');
+		).toEqual({
+			message: "recraft/recraft-v4 takes up to 1 image in 'Input Images', got 3",
+			description: "Remove 2 images from 'Input Images'.",
+		});
 	});
 
 	it('refuses images for models without input', () => {
-		expect(imageCapsError({}, { references: [ref] }, 'recraft/recraft-v2')).toMatch(/does not accept/);
+		expect(imageCapsError({}, { references: [ref] }, 'recraft/recraft-v2')?.message).toBe(
+			"recraft/recraft-v2 does not take 'Input Images'",
+		);
 	});
 
 	it('allows a mask only where the model edits by mask, and only with a source', () => {
 		expect(imageCapsError(flux, { references: [ref], mask: 'm' }, 'f')).toBeUndefined();
-		expect(imageCapsError(flux, { references: [ref], markup: 'm' }, 'f')).toMatch(/markup/);
-		expect(imageCapsError(flux, { references: [], mask: 'm' }, 'f')).toMatch(/source picture/);
+		expect(imageCapsError(flux, { references: [ref], markup: 'm' }, 'f')?.message).toBe(
+			"f does not take 'Markup Binary Field'",
+		);
+		expect(imageCapsError(flux, { references: [], mask: 'm' }, 'f')?.message).toBe(
+			"'Mask Binary Field' needs a source picture",
+		);
 	});
 
 	it('skips checks for models missing from the catalog', () => {

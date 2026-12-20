@@ -16,10 +16,10 @@ describe('parseRerankDocuments', () => {
 	});
 
 	it('refuses broken JSON, wrong items, empty and oversized lists', () => {
-		expect(parseRerankDocuments('[1,').error).toMatch(/not valid JSON/);
-		expect(parseRerankDocuments('[1]').error).toMatch(/Document 1/);
-		expect(parseRerankDocuments('').error).toMatch(/at least one/);
-		expect(parseRerankDocuments(Array.from({ length: 1001 }, () => 'd')).error).toMatch(/1000/);
+		expect(parseRerankDocuments('[1,').error).toMatch(/not a valid JSON array/);
+		expect(parseRerankDocuments('[1]').error).toBe("'Documents' item 1 must be a string or an object with 'text' or 'image'");
+		expect(parseRerankDocuments('').error).toBe("'Documents' is empty");
+		expect(parseRerankDocuments(Array.from({ length: 1001 }, () => 'd')).error).toBe("'Documents' has 1001 documents, the limit is 1000");
 	});
 });
 
@@ -46,9 +46,9 @@ describe('decisions', () => {
 		expect(parseDecisionQuestions('{"u": {"type": "noul", "instructions": "Urgent?"}}')).toEqual({
 			questions: { u: { type: 'noul', instructions: 'Urgent?' } },
 		});
-		expect(parseDecisionQuestions('{"u": {"type": "yesno"}}').error).toMatch(/noul, choice or score/);
-		expect(parseDecisionQuestions('[]').error).toMatch(/JSON object/);
-		expect(parseDecisionQuestions('{}').error).toMatch(/at least one/);
-		expect(parseDecisionQuestions('{').error).toMatch(/valid JSON/);
+		expect(parseDecisionQuestions('{"u": {"type": "yesno"}}').error).toBe("'Questions' item 'u' has an unknown type");
+		expect(parseDecisionQuestions('[]').error).toBe("'Questions' must be a JSON object");
+		expect(parseDecisionQuestions('{}').error).toBe("'Questions' is empty");
+		expect(parseDecisionQuestions('{').error).toBe("'Questions' is not valid JSON");
 	});
 });
