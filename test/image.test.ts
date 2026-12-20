@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { imageMimeOf } from '../nodes/Hubris/lib/binary';
+import {
+	buildChatImageBody,
+	buildImageBody,
+	chatImages,
+	imageCapsError,
+} from '../nodes/Hubris/operations/image';
+
+const ref = 'data:image/png;base64,AA==';
+
+describe('buildImageBody', () => {
+	it('sends input references, options, mask and markup', () => {
+		expect(
+			buildImageBody({
+				model: 'black-forest-labs/flux-3-1-image',
+				prompt: 'Blue hat',
+				options: { aspect_ratio: '1:1', quality: 'high', background: '', output_compression: 100, seed: 0 },
+				references: [ref, 'https://example.com/b.jpg'],
+				mask: 'data:image/png;base64,MASK',
+			}),
+		).toEqual({
+			model: 'black-forest-labs/flux-3-1-image',
+			prompt: 'Blue hat',
+			response_format: 'b64_json',
+			aspect_ratio: '1:1',
+			quality: 'high',
+			input_references: [
+				{ type: 'image_url', image_url: { url: ref } },
+				{ type: 'image_url', image_url: { url: 'https://example.com/b.jpg' } },
+			],
+			provider: { options: { 'black-forest-labs': { mask: 'data:image/png;base64,MASK' } } },
+		});
+	});
+
+	it('puts a markup next to the input image', () => {
+		const body = buildImageBody({
+			model: 'openai/gpt-image-2.6-flare',
+			prompt: 'p',
+			options: { output_format: 'png', output_compression: 80, n: 2 },
+			references: [ref],
+			markup: 'data:image/png;base64,MK',
+		});
+		expect(body.markup).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,MK' } });
+		expect(body.output_compression).toBe(80);
+		expect(body.n).toBe(2);
+	});
+});
+
+describe('buildChatImageBody', () => {
+	it('sends the prompt with images to chat and size to image_config', () => {
+		expect(
+			buildChatImageBody({
+				model: 'google/gemini-nano-banana-3',
+				prompt: 'Sunset',
+				options: { aspect_ratio: '16:9', resolution: '2K' },
+				references: [ref],
+			}),
+		).toEqual({
+			model: 'google/gemini-nano-banana-3',
+			modalities: ['image', 'text'],
+			messages: [
+				{
+					role: 'user',
+					content: [
+						{ type: 'text', text: 'Sunset' },
+						{ type: 'image_url', image_url: { url: ref } },
+					],
+				},
+			],
+			stream: false,
+			image_config: { aspect_ratio: '16:9', image_size: '2K' },
+		});
+	});
+
+	it('sends a plain prompt without images or config', () => {
+		const body = buildChatImageBody({ model: 'm', prompt: 'Cat', options: {}, references: [] });
+		expect(body.messages).toEqual([{ role: 'user', content: 'Cat' }]);
+		expect(body.image_config).toBeUndefined();
+	});
+});
+
+describe('imageCapsError', () => {
+	const flux = {
+		input_references: { min: 0, max: 10 },
+		region_edit: 'mask' as const,
+		endpoint: '/v1/images/generations',
+	};
+
+	it('requires images for edit-only models', () => {
+		expect(
+			imageCapsError({ input_references: { min: 1, max: 8 } }, { references: [] }, 'krea/k3-edit'),
+		).toBe('krea/k3-edit needs at least 1 input image');
+	});
+
+	it('refuses more images than the model takes', () => {
+		expect(
+			imageCapsError({ input_references: { min: 0, max: 1 } }, { references: [ref, ref, ref] }, 'recraft/recraft-v4'),
+		).toBe('recraft/recraft-v4 accepts up to 1 input image, got 3');
+	});
+
+	it('refuses images for models without input', () => {
+		expect(imageCapsError({}, { references: [ref] }, 'recraft/recraft-v2')).toMatch(/does not accept/);
+	});
+
+	it('allows a mask only where the model edits by mask, and only with a source', () => {
+		expect(imageCapsError(flux, { references: [ref], mask: 'm' }, 'f')).toBeUndefined();
+		expect(imageCapsError(flux, { references: [ref], markup: 'm' }, 'f')).toMatch(/markup/);
+		expect(imageCapsError(flux, { references: [], mask: 'm' }, 'f')).toMatch(/source picture/);
+	});
+
+	it('skips checks for models missing from the catalog', () => {
+		expect(imageCapsError(undefined, { references: [ref, ref] }, 'x')).toBeUndefined();
+	});
+});
+
+describe('chatImages and imageMimeOf', () => {
+	it('turns chat data URLs into images with their type', () => {
+		expect(chatImages([{ image_url: { url: 'data:image/jpeg;base64,/9j/' } }, {}])).toEqual([
+			{ media_type: 'image/jpeg', b64_json: '/9j/' },
+		]);
+		expect(chatImages(undefined)).toEqual([]);
+	});
+
+	it('prefers media_type, so vector images keep .svg', () => {
+		expect(imageMimeOf(Buffer.from('<svg/>'), 'image/svg+xml')).toEqual({
+			mime: 'image/svg+xml',
+			ext: 'svg',
+		});
+		expect(imageMimeOf(Buffer.from([0xff, 0xd8, 0xff]))).toEqual({ mime: 'image/jpeg', ext: 'jpg' });
+	});
+});
