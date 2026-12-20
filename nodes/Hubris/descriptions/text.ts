@@ -218,7 +218,7 @@ export const textChatFields: INodeProperties[] = [
 						name: 'fileName',
 						type: 'string',
 						default: '',
-						placeholder: 'contract.pdf',
+						placeholder: 'e.g. contract.pdf',
 						description: 'Name of the document. Defaults to the name of the binary file.',
 					},
 					{
@@ -253,7 +253,7 @@ export const textChatFields: INodeProperties[] = [
 						name: 'url',
 						type: 'string',
 						default: '',
-						placeholder: 'https://youtu.be/...',
+						placeholder: 'e.g. https://youtu.be/ITL6WqcV6sE',
 						description: 'Public HTTPS link:\ta YouTube video, a PDF or an image',
 					},
 					{

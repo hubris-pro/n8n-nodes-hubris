@@ -87,7 +87,7 @@ export const videoGenerateFields: INodeProperties[] = [
 						name: 'url',
 						type: 'string',
 						default: '',
-						placeholder: 'https://example.com/source.mp4',
+						placeholder: 'e.g. https://example.com/source.mp4',
 						description:
 							'Direct HTTPS link to the file. A video must be mp4, mov or webm, up to 50 MB, served without redirects.',
 						displayOptions: { hide: { source: ['binary'] } },
@@ -117,7 +117,7 @@ export const videoGenerateFields: INodeProperties[] = [
 				name: 'aspect_ratio',
 				type: 'string',
 				default: '',
-				placeholder: '16:9',
+				placeholder: 'e.g. 16:9',
 				description: 'Aspect ratio supported by the model',
 			},
 			{
@@ -177,7 +177,7 @@ export const videoGenerateFields: INodeProperties[] = [
 				name: 'resolution',
 				type: 'string',
 				default: '',
-				placeholder: '1080p',
+				placeholder: 'e.g. 1080p',
 				description: 'Resolution supported by the model',
 			},
 			{
@@ -192,7 +192,7 @@ export const videoGenerateFields: INodeProperties[] = [
 				name: 'size',
 				type: 'string',
 				default: '',
-				placeholder: '1280x720',
+				placeholder: 'e.g. 1280x720',
 				description: 'Exact frame size supported by the model',
 			},
 			{

@@ -14,7 +14,7 @@ export const decisionsOperations: INodeProperties = {
 			name: 'Ask',
 			value: 'ask',
 			action: 'Ask decision questions',
-			description: 'Yes/no, choice and scale answers with probabilities (/decisions)',
+			description: 'Get decisions on yes/no, choice and scale questions, with probabilities',
 		},
 	],
 	default: 'ask',

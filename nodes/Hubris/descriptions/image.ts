@@ -70,7 +70,7 @@ export const imageFields: INodeProperties[] = [
 						name: 'url',
 						type: 'string',
 						default: '',
-						placeholder: 'https://example.com/photo.jpg',
+						placeholder: 'e.g. https://example.com/photo.jpg',
 						displayOptions: { show: { source: ['url'] } },
 					},
 				],
@@ -90,7 +90,7 @@ export const imageFields: INodeProperties[] = [
 				name: 'aspect_ratio',
 				type: 'string',
 				default: '',
-				placeholder: '16:9',
+				placeholder: 'e.g. 16:9',
 				description: 'Aspect ratio such as 1:1, 16:9 or auto, depending on the model',
 			},
 			{
@@ -105,7 +105,7 @@ export const imageFields: INodeProperties[] = [
 					{ name: 'Transparent', value: 'transparent' },
 				],
 				description:
-					'Transparent background works with PNG and WebP output, on models marked "transparent background"',
+					"Transparent background works with PNG and WebP output, on models marked 'transparent background'",
 			},
 			{
 				displayName: 'Markup Binary Field',
@@ -113,7 +113,7 @@ export const imageFields: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				description:
-					'Region edit by markup (models marked "region edit: markup"): a transparent PNG of the same size as the first input image with the area to change painted over. Name the markup color in the prompt.',
+					"Region edit by markup (models marked 'region edit: markup'): a transparent PNG of the same size as the first input image with the area to change painted over. Name the markup color in the prompt.",
 			},
 			{
 				displayName: 'Mask Binary Field',
@@ -121,7 +121,7 @@ export const imageFields: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				description:
-					'Region edit by mask (models marked "region edit: mask"): a black image of the same size as the first input image with the area to redraw painted white',
+					"Region edit by mask (models marked 'region edit: mask'): a black image of the same size as the first input image with the area to redraw painted white",
 			},
 			{
 				displayName: 'Number of Images',
@@ -175,7 +175,7 @@ export const imageFields: INodeProperties[] = [
 				name: 'resolution',
 				type: 'string',
 				default: '',
-				placeholder: '2K',
+				placeholder: 'e.g. 2K',
 				description: 'Size tier such as 1K, 2K or 4K, depending on the model',
 			},
 			{
@@ -197,7 +197,7 @@ export const imageFields: INodeProperties[] = [
 				name: 'size',
 				type: 'string',
 				default: '',
-				placeholder: '1024x1024',
+				placeholder: 'e.g. 1024x1024',
 				description: 'Image size such as 1024x1024, or a tier such as 2K, depending on the model',
 			},
 		],

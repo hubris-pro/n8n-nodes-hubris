@@ -14,7 +14,7 @@ import { audioOperations, audioSpeechFields, audioTranscribeFields } from './des
 import { decisionsFields, decisionsOperations } from './descriptions/decisions';
 import { embeddingsFields, embeddingsOperations } from './descriptions/embeddings';
 import { imageFields, imageOperations } from './descriptions/image';
-import { rerankFields, rerankOperations } from './descriptions/rerank';
+import { documentFields, documentOperations } from './descriptions/rerank';
 import { textChatFields, textOperations, textResponsesFields } from './descriptions/text';
 import { videoGenerateFields, videoGetFields, videoOperations } from './descriptions/video';
 import * as account from './operations/account';
@@ -34,7 +34,7 @@ const operations: Record<string, OperationHandler> = {
 	'decisions.ask': decisions.ask,
 	'embeddings.embed': embeddings.embed,
 	'image.generate': image.generate,
-	'rerank.rerank': rerank.rerank,
+	'document.rerank': rerank.rerank,
 	'text.chat': text.chat,
 	'text.responses': text.responses,
 	'video.generate': video.generate,
@@ -66,9 +66,9 @@ export class Hubris implements INodeType {
 					{ name: 'Account', value: 'account' },
 					{ name: 'Audio', value: 'audio' },
 					{ name: 'Decision', value: 'decisions' },
+					{ name: 'Document', value: 'document' },
 					{ name: 'Embedding', value: 'embeddings' },
 					{ name: 'Image', value: 'image' },
-					{ name: 'Rerank', value: 'rerank' },
 					{ name: 'Text', value: 'text' },
 					{ name: 'Video', value: 'video' },
 				],
@@ -79,8 +79,8 @@ export class Hubris implements INodeType {
 			...textResponsesFields,
 			embeddingsOperations,
 			...embeddingsFields,
-			rerankOperations,
-			...rerankFields,
+			documentOperations,
+			...documentFields,
 			decisionsOperations,
 			...decisionsFields,
 			imageOperations,
