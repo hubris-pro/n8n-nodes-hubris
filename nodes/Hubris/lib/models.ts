@@ -130,6 +130,17 @@ function priceLabel(model: CatalogModel): string | undefined {
 	return undefined;
 }
 
+/**
+ * Whether the model has a price line for a special mode, such as "Audio Output (video reference)"
+ * or "Audio Output (track separation)": the API runs a mode only when it is priced.
+ */
+export function hasPriceLine(model: CatalogModel, mode: string): boolean {
+	const line = `audio output (${mode})`;
+	return (model.pricing?.per_unit ?? []).some(
+		(u) => (u.sku ?? '').trim().toLowerCase().replace(/\s+/g, ' ') === line,
+	);
+}
+
 /** A video model's required inputs as a list, whichever catalog the row came from. */
 export function requiredVideoInputs(caps: VideoCapabilities | undefined): string[] {
 	const raw = caps?.required_input;
@@ -162,6 +173,9 @@ export function capabilityLabel(model: CatalogModel): string | undefined {
 	if (speech) {
 		if (speech.speed) notes.push(`speed ${speech.speed.min}–${speech.speed.max}`);
 		if (speech.instructions) notes.push('instructions');
+		if (speech.voice_reference?.max) notes.push(`voice samples up to ${speech.voice_reference.max}`);
+		if (hasPriceLine(model, 'video reference')) notes.push('voices video');
+		if (hasPriceLine(model, 'track separation')) notes.push('splits tracks');
 	}
 	const stt = model.transcription_capabilities;
 	if (stt) {
@@ -229,7 +243,9 @@ export async function getVoicesForSelectedModel(
 	const modelId = typeof raw === 'string' ? raw : raw?.value;
 	if (!modelId) return [];
 	const model = await findCatalogModel(ctx, 'speech', modelId);
-	return voicesToOptions(model?.supported_voices);
+	const voices = voicesToOptions(model?.supported_voices);
+	if (!model?.speech_capabilities?.voice_reference?.max) return voices;
+	return [{ name: 'None (Use Input References)', value: '' }, ...voices];
 }
 
 export function getModelId(ctx: IExecuteFunctions, itemIndex: number): string {
