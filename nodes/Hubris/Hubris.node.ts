@@ -9,7 +9,7 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import { getVoicesForSelectedModel, searchModels } from './lib/models';
-import { accountOperations } from './descriptions/account';
+import { accountFields, accountOperations } from './descriptions/account';
 import { audioOperations, audioSpeechFields, audioTranscribeFields } from './descriptions/audio';
 import { decisionsFields, decisionsOperations } from './descriptions/decisions';
 import { embeddingsFields, embeddingsOperations } from './descriptions/embeddings';
@@ -30,7 +30,10 @@ import * as video from './operations/video';
 import * as youtube from './operations/youtube';
 
 const operations: Record<string, OperationHandler> = {
+	'account.getCredits': account.getCredits,
 	'account.getKey': account.getKey,
+	'account.getTransactions': account.getTransactions,
+	'account.getUsage': account.getUsage,
 	'audio.speech': audio.speech,
 	'audio.transcribe': audio.transcribe,
 	'decisions.ask': decisions.ask,
@@ -98,6 +101,7 @@ export class Hubris implements INodeType {
 			youtubeOperations,
 			...youtubeFields,
 			accountOperations,
+			...accountFields,
 		],
 	};
 

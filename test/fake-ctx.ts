@@ -32,6 +32,7 @@ export function fakeCtx(
 			return value;
 		},
 		continueOnFail: () => false,
+		getTimezone: () => (params.__timezone as string | undefined) ?? 'UTC',
 		getCurrentNodeParameter: (name: string) => params[name],
 		helpers: {
 			assertBinaryData: (_i: number, field: string) => {
