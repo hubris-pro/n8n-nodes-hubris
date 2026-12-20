@@ -47,6 +47,12 @@ export interface TranscriptionCapabilities {
 	keyterms_max?: number | null;
 }
 
+export interface EmbeddingCapabilities {
+	inputs?: string[];
+	max_input_tokens?: number;
+	encoding_formats?: string[];
+}
+
 export interface RerankCapabilities {
 	inputs?: string[];
 	max_documents?: number;
@@ -64,6 +70,7 @@ export interface CatalogModel {
 	speech_capabilities?: SpeechCapabilities;
 	transcription_capabilities?: TranscriptionCapabilities;
 	rerank_capabilities?: RerankCapabilities;
+	embedding_capabilities?: EmbeddingCapabilities;
 	pricing?: {
 		unit?: string;
 		input_rub_per_million?: number;
@@ -182,7 +189,10 @@ export function capabilityLabel(model: CatalogModel): string | undefined {
 		if (stt.diarize) notes.push('speaker labels');
 		if (stt.keyterms_max) notes.push(`key terms up to ${stt.keyterms_max}`);
 	}
-	if (model.rerank_capabilities?.inputs?.includes('image')) notes.push('text and images');
+	const takesImages =
+		model.rerank_capabilities?.inputs?.includes('image') ||
+		model.embedding_capabilities?.inputs?.includes('image');
+	if (takesImages) notes.push('text and images');
 	return notes.length ? notes.join(' · ') : undefined;
 }
 
