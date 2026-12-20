@@ -315,6 +315,65 @@ async function voiceAnswer(
 	return [item];
 }
 
+/** The 'Fallback Models' option: IDs separated by commas or new lines, or a JSON array. */
+export function parseFallbackModels(raw: unknown): { models: string[]; issue?: Issue } {
+	let list: string[] = [];
+	if (Array.isArray(raw)) list = raw.map(String);
+	else if (typeof raw === 'string' && raw.trim()) {
+		const trimmed = raw.trim();
+		let parsed: unknown;
+		if (trimmed.startsWith('[')) {
+			try {
+				parsed = JSON.parse(trimmed);
+			} catch {
+				parsed = undefined;
+			}
+		}
+		list = Array.isArray(parsed) ? parsed.map(String) : trimmed.split(/[\n,]/);
+	}
+	const models = list.map((m) => m.trim()).filter(Boolean);
+	if (models.length > 10) {
+		return {
+			models,
+			issue: {
+				message: `'Fallback Models' has ${models.length} models, the limit is 10`,
+				description: `Keep the 10 you want tried first.`,
+			},
+		};
+	}
+	return { models };
+}
+
+/** `tool_choice` of /chat/completions from the 'Tool Choice' and 'Tool Name' options. */
+export function toolChoiceOf(choice: unknown, name: unknown): { value?: IDataObject | string; issue?: Issue } {
+	if (choice === undefined || choice === '') return {};
+	if (choice !== 'function') return { value: String(choice) };
+	const tool = typeof name === 'string' ? name.trim() : '';
+	if (!tool) {
+		return {
+			issue: {
+				message: "'Tool Choice' is 'Specific Tool', but 'Tool Name' is empty",
+				description: "Enter the name of one of the tools in 'Tools (JSON)' in 'Tool Name'.",
+			},
+		};
+	}
+	return { value: { type: 'function', function: { name: tool } } };
+}
+
+/** A specific tool in 'Tool Choice' must be one of the tools in 'Tools (JSON)'. */
+export function toolNameError(choice: IDataObject | string | undefined, tools: unknown): Issue | undefined {
+	if (typeof choice !== 'object' || !Array.isArray(tools)) return undefined;
+	const name = (choice.function as IDataObject | undefined)?.name;
+	const names = tools
+		.map((t) => ((t as IDataObject)?.function as IDataObject | undefined)?.name)
+		.filter((n): n is string => typeof n === 'string');
+	if (names.includes(name as string)) return undefined;
+	return {
+		message: `'Tool Name' ${String(name)} is not among the tools in 'Tools (JSON)'`,
+		description: `Use one of: ${names.join(', ') || 'none defined'}.`,
+	};
+}
+
 export const chat: OperationHandler = async (ctx, i) => {
 	const model = getModelId(ctx, i);
 	const mode = ctx.getNodeParameter('promptMode', i) as 'simple' | 'messages';
@@ -369,6 +428,23 @@ export const chat: OperationHandler = async (ctx, i) => {
 	}
 	const tools = parseJsonOption(ctx, i, options.toolsJson, 'Tools');
 	if (tools) body.tools = tools as IDataObject[];
+	const fallback = parseFallbackModels(options.models);
+	if (fallback.issue) throw issueError(ctx, i, fallback.issue);
+	if (fallback.models.length) body.models = fallback.models;
+	const toolChoice = toolChoiceOf(options.tool_choice, options.tool_name);
+	if (toolChoice.issue) throw issueError(ctx, i, toolChoice.issue);
+	if (toolChoice.value !== undefined) body.tool_choice = toolChoice.value;
+	const issueOfTool = toolNameError(toolChoice.value, tools);
+	if (issueOfTool) throw issueError(ctx, i, issueOfTool);
+	if (typeof options.parallel_tool_calls === 'boolean') body.parallel_tool_calls = options.parallel_tool_calls;
+	if (!tools && (body.tool_choice !== undefined || body.parallel_tool_calls !== undefined)) {
+		const label = body.tool_choice !== undefined ? 'Tool Choice' : 'Parallel Tool Calls';
+		throw issueError(ctx, i, {
+			message: `'${label}' needs tools in 'Tools (JSON)'`,
+			description: `Add the tool definitions in 'Tools (JSON)', or remove '${label}'.`,
+		});
+	}
+	if (typeof options.seed === 'number' && options.seed !== 0) body.seed = options.seed;
 	const responseFormat = (options.responseFormat as string) ?? 'text';
 	if (responseFormat === 'json_object') body.response_format = { type: 'json_object' };
 	if (responseFormat === 'json_schema') {

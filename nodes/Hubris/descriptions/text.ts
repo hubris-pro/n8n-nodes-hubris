@@ -312,6 +312,15 @@ export const textChatFields: INodeProperties[] = [
 		displayOptions: show('chat'),
 		options: [
 			{
+				displayName: 'Fallback Models',
+				name: 'models',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. openai/gpt-4o-mini, google/gemini-3.8-flash',
+				description:
+					"Up to 10 model IDs, comma-separated, tried in order when the main model fails (rate limit, outage, content filter). The answer's 'model' shows which one replied; billing follows it.",
+			},
+			{
 				displayName: 'Frequency Penalty',
 				name: 'frequency_penalty',
 				type: 'number',
@@ -349,6 +358,14 @@ export const textChatFields: INodeProperties[] = [
 				description: 'Maximum number of tokens to generate. 0 keeps the model default.',
 			},
 			{
+				displayName: 'Parallel Tool Calls',
+				name: 'parallel_tool_calls',
+				type: 'boolean',
+				default: false,
+				description:
+					"Whether the model may call several tools in one answer. Sent only when this option is added; with it off, the model calls one tool at a time.",
+			},
+			{
 				displayName: 'Presence Penalty',
 				name: 'presence_penalty',
 				type: 'number',
@@ -377,6 +394,14 @@ export const textChatFields: INodeProperties[] = [
 				description: 'Format of the answer. JSON answers are parsed and added to the output.',
 			},
 			{
+				displayName: 'Seed',
+				name: 'seed',
+				type: 'number',
+				default: 0,
+				typeOptions: { numberPrecision: 0 },
+				description: 'Number for a more repeatable answer, on models that support it. 0 means random.',
+			},
+			{
 				displayName: 'Stop Sequences',
 				name: 'stop',
 				type: 'string',
@@ -392,6 +417,27 @@ export const textChatFields: INodeProperties[] = [
 				description: 'Sampling temperature. Sent only when set.',
 			},
 			timeoutOption,
+			{
+				displayName: 'Tool Choice',
+				name: 'tool_choice',
+				type: 'options',
+				default: 'auto',
+				options: [
+					{ name: 'Auto', value: 'auto', description: 'The model decides whether to call a tool' },
+					{ name: 'None', value: 'none', description: 'Answer with text, call no tool' },
+					{ name: 'Required', value: 'required', description: 'Call at least one tool' },
+					{ name: 'Specific Tool', value: 'function', description: "Call the tool named in 'Tool Name'" },
+				],
+				description: "Whether and which tools from 'Tools (JSON)' the model must call",
+			},
+			{
+				displayName: 'Tool Name',
+				name: 'tool_name',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. get_weather',
+				description: "Name of the tool to call when 'Tool Choice' is 'Specific Tool'",
+			},
 			toolsOption,
 			{
 				displayName: 'Top P',
