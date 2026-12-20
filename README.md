@@ -1,10 +1,10 @@
 # n8n-nodes-hubris
 
-Official [n8n](https://n8n.io) community nodes for [Hubris](https://hubris.pro) — one API key for Claude, GPT, Gemini, DeepSeek and 400+ other models, paid in rubles.
+Official [n8n](https://n8n.io) community nodes for [Hubris](https://hubris.pro) — one API key for Claude, GPT, Gemini, DeepSeek and 500+ other models, paid in rubles.
 
 The package ships two nodes:
 
-- **Hubris** — a regular node with text, image, audio, video, embedding and account operations. Can be used as a tool by AI Agents.
+- **Hubris** — a regular node with text, image, audio, video, embedding, rerank, decision and account operations. Can be used as a tool by AI Agents.
 - **Hubris Chat Model** — a sub-node that plugs any text model from the Hubris catalog into the AI Agent, chains and other LangChain-style nodes.
 
 Documentation in Russian: https://hubris.pro/docs/integrations/n8n
@@ -32,19 +32,21 @@ The credential test calls `GET /v1/key`, so a wrong or disabled key is reported 
 
 | Resource | Operation | What it does |
 | --- | --- | --- |
-| Text | Chat | `POST /chat/completions`. Simple prompt or full messages array, vision input from a binary field, JSON mode / JSON Schema, reasoning effort, tools. |
+| Text | Chat | `POST /chat/completions`. Simple prompt or full messages array, JSON mode / JSON Schema, reasoning effort, tools. **Attachments**: PDF and other documents (`file`), images, YouTube links or video files (`video_url`, with `processing`), voice recordings (`input_audio`, format from the file name; OpenAI models do not take FLAC and AAC). **Voice Answer**: models with audio output (`openai/gpt-audio`) answer with speech, returned as a WAV or MP3 file plus its transcript. |
 | Text | Response | `POST /responses`. Plain text or input items, instructions, JSON Schema output. |
 | Embedding | Embed | `POST /embeddings`. One text or a JSON array batch; one item per vector. |
-| Image | Generate | `POST /images/generations`. Returns each picture as a binary field (`data` by default). |
-| Audio | Transcribe | `POST /audio/transcriptions`. Reads an audio file from a binary field (wav, mp3, flac, m4a, ogg, webm, aac). |
-| Audio | Generate Speech | `POST /audio/speech`. Returns an MP3 or PCM file in a binary field. |
-| Video | Generate | `POST /videos`. Starts the job and returns its ID and status right away — the node never waits. |
+| Image | Generate | Creates or edits pictures. **Input Images** (binary fields or https links) for editing, combining or style references; aspect ratio, resolution, quality, transparent background, output format, seed; region edit by **mask** (FLUX 3.1) or **markup** (GPT Image 2.6). Models that draw in chat (Nano Banana, GPT-5 Image) are called through `/chat/completions` automatically. Each picture comes back as a binary field. |
+| Audio | Transcribe | `POST /audio/transcriptions`. Reads an audio file from a binary field (wav, mp3, flac, m4a, ogg, webm, aac). **Identify Speakers** (`diarize`: the speaker number is in `segments[].speaker` and `words[].speaker` of Verbose JSON) and **Key Terms** (up to 1000). |
+| Audio | Generate Speech | `POST /audio/speech`. Voice from the model's list, speed, **Instructions** (how to speak, in plain words). Returns an MP3, WAV or PCM file in a binary field. |
+| Video | Generate | `POST /videos`. Prompt, first and last frame, **Input References** (up to 4: images by binary field or link, one video by https link), upscale factor and creativity for upscale models. Starts the job and returns its ID and status right away — the node never waits. |
 | Video | Get | Checks a job by ID and downloads the MP4 once `status` is `completed`. Videos are stored for 72 hours. |
+| Rerank | Rerank | `POST /rerank`. Sorts up to 1000 documents (one per line, or a JSON array of strings, `{text}` or `{text, image}`) by a query; returns `results` with `index` and `relevance_score`. |
+| Decision | Ask | `POST /decisions`. Yes/no (`noul`), choice and scale (`score`) questions about a text or JSON state, answered with probabilities in one request. |
 | Account | Get Key Info | `GET /key`: spending limit, usage in the current period, balance. |
 
 Every response that carries Hubris' `usage.cost` (kopecks) also gets a `cost_rub` field with the same amount in rubles. Image generation and speech responses carry no cost field; check the [usage log](https://hubris.pro/logs) for those.
 
-Models are picked from the live catalog (`GET /models`), filtered by the modality of the operation. Any model ID can also be given as an expression.
+Models are picked from the live catalog (`GET /models`), filtered by the modality of the operation. The list shows the price and what each model can do: how many input images it takes, region edit, transparent background, speed range, speaker labels, whether a video model needs a source video or photo. Before sending a request the node checks the selected model's limits from the catalog (input image count, speed range, instructions, speaker labels, key terms, reference kinds) and stops with a clear message instead of a failed paid call. Any model ID can also be given as an expression; IDs missing from the catalog are sent as is.
 
 ## Hubris Chat Model
 
@@ -71,6 +73,10 @@ Video generation runs on the provider side and takes minutes, so the node never 
 4. **If** — `{{ $json.status }}` equals `completed`? Yes: continue, the MP4 is in the `data` binary field. No: back to the Wait node.
 
 The same job ID also works from another workflow or a later run, as long as it is fetched within 72 hours.
+
+## Changelog
+
+- **0.3.0** — Chat attachments (PDF, video, voice) and voice answers; image editing with input images, mask and markup, image options, chat-based image models; Speech instructions; Transcribe speaker labels and key terms; Video input references, upscale factor and creativity; new Rerank and Decision resources; model lists show capabilities and the node checks model limits before the request.
 
 ## Errors
 
