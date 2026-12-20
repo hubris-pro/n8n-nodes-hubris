@@ -155,12 +155,28 @@ export function buildSpeechBody(p: SpeechParams): IDataObject {
 	return body;
 }
 
+/** Formats /audio/speech accepts; the catalog may list more (wav), which the API refuses. */
+const SPEECH_FORMATS = ['mp3', 'pcm'];
+
+/** The model's catalog formats that /audio/speech accepts. */
+function speechFormats(caps: SpeechCapabilities | undefined): string[] {
+	return (caps?.response_formats ?? []).filter((f) => SPEECH_FORMATS.includes(f));
+}
+
 /** Check speed, instructions and format against the model's `speech_capabilities`. */
 export function speechCapsError(
 	caps: SpeechCapabilities | undefined,
 	p: Pick<SpeechParams, 'speed' | 'instructions' | 'responseFormat'>,
 	modelId: string,
 ): Issue | undefined {
+	const modelFormats = speechFormats(caps);
+	const formats = modelFormats.length ? modelFormats : SPEECH_FORMATS;
+	if (!formats.includes(p.responseFormat)) {
+		return {
+			message: `'Response Format' ${p.responseFormat} is not available for ${modelId}`,
+			description: `Choose one of: ${formats.join(', ')}.`,
+		};
+	}
 	if (!caps) return undefined;
 	if (typeof p.speed === 'number' && p.speed !== 1) {
 		if (!caps.speed) {
@@ -182,27 +198,18 @@ export function speechCapsError(
 			description: "Clear 'Instructions', or pick a model marked 'instructions' in the 'Model' list.",
 		};
 	}
-	const formats = caps.response_formats ?? [];
-	if (formats.length && !formats.includes(p.responseFormat)) {
-		return {
-			message: `'Response Format' ${p.responseFormat} is not available for ${modelId}`,
-			description: `Choose one of: ${formats.join(', ')}.`,
-		};
-	}
 	return undefined;
 }
 
-/** MP3 when the model has it, else WAV, else the first format the model lists. */
+/** MP3 when the model has it or the catalog does not say, else PCM. */
 export function defaultSpeechFormat(caps: SpeechCapabilities | undefined): string {
-	const formats = caps?.response_formats ?? [];
-	if (!formats.length || formats.includes('mp3')) return 'mp3';
-	return formats.includes('wav') ? 'wav' : formats[0];
+	const formats = speechFormats(caps);
+	return !formats.length || formats.includes('mp3') ? 'mp3' : 'pcm';
 }
 
 const SPEECH_FILE: Record<string, { ext: string; mime: string }> = {
 	mp3: { ext: 'mp3', mime: 'audio/mpeg' },
 	pcm: { ext: 'pcm', mime: 'audio/pcm' },
-	wav: { ext: 'wav', mime: 'audio/wav' },
 };
 
 export const speech: OperationHandler = async (ctx, i) => {
