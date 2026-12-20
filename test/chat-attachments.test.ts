@@ -78,8 +78,11 @@ describe('audio formats for chat', () => {
 	});
 
 	it('rejects flac and aac for OpenAI models only', () => {
-		expect(audioFormatError('openai/gpt-audio', 'flac')).toMatch(/do not accept flac/);
-		expect(audioFormatError('openai/gpt-audio', 'aac')).toMatch(/aac/);
+		expect(audioFormatError('openai/gpt-audio', 'flac')).toEqual({
+			message: "openai/gpt-audio does not take flac recordings in 'Attachments'",
+			description: 'Convert the recording to wav or mp3, or pick a model of another vendor.',
+		});
+		expect(audioFormatError('openai/gpt-audio', 'aac')?.message).toMatch(/aac/);
 		expect(audioFormatError('openai/gpt-audio', 'wav')).toBeUndefined();
 		expect(audioFormatError('google/gemini-3.8-flash', 'flac')).toBeUndefined();
 	});

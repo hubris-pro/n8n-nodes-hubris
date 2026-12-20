@@ -1,7 +1,7 @@
 import type { IDataObject } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
 import { hubrisRequest } from '../lib/api';
 import { withCostRub } from '../lib/cost';
+import { issueError } from '../lib/issue';
 import { getModelId } from '../lib/models';
 import type { OperationHandler } from './types';
 
@@ -30,18 +30,18 @@ export function parseDecisionQuestions(
 		try {
 			value = JSON.parse(raw);
 		} catch {
-			return { error: 'Questions must be valid JSON' };
+			return { error: "'Questions' is not valid JSON" };
 		}
 	}
 	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		return { error: 'Questions must be a JSON object: question key → { type, instructions, criteria }' };
+		return { error: "'Questions' must be a JSON object" };
 	}
 	const entries = Object.entries(value as IDataObject);
-	if (!entries.length) return { error: 'Add at least one question' };
+	if (!entries.length) return { error: "'Questions' is empty" };
 	for (const [key, q] of entries) {
 		const type = (q as IDataObject | null)?.type;
 		if (typeof type !== 'string' || !QUESTION_TYPES.has(type)) {
-			return { error: `Question "${key}": type must be noul, choice or score` };
+			return { error: `'Questions' item '${key}' has an unknown type` };
 		}
 	}
 	return { questions: value as IDataObject };
@@ -52,7 +52,11 @@ export const ask: OperationHandler = async (ctx, i) => {
 	const state = parseDecisionState(ctx.getNodeParameter('state', i));
 	const parsed = parseDecisionQuestions(ctx.getNodeParameter('questions', i));
 	if (!parsed.questions) {
-		throw new NodeOperationError(ctx.getNode(), parsed.error, { itemIndex: i });
+		throw issueError(ctx, i, {
+			message: parsed.error,
+			description:
+				'Use question keys mapped to {"type": "noul" | "choice" | "score", "instructions": "…", "criteria": …}. Choice needs criteria as an object of options, score as an array of levels.',
+		});
 	}
 	const body: IDataObject = { model, state: state as IDataObject, questions: parsed.questions };
 	const response = await hubrisRequest(ctx, { method: 'POST', path: '/decisions', body });

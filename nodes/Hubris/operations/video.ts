@@ -1,8 +1,9 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
 import { hubrisRequest, hubrisRequestBinary } from '../lib/api';
 import { dataUrlFromBinary } from '../lib/binary';
 import { withCostRub } from '../lib/cost';
+import { issueError, plural } from '../lib/issue';
+import type { Issue } from '../lib/issue';
 import { findCatalogModel, getModelId, requiredVideoInputs } from '../lib/models';
 import type { VideoCapabilities } from '../lib/models';
 import type { OperationHandler } from './types';
@@ -81,26 +82,53 @@ export function videoReferencesError(
 	refs: VideoReference[],
 	frameCount: number,
 	modelId: string,
-): string | undefined {
-	if (refs.length > 4) return `Input References accepts up to 4 items, got ${refs.length}`;
-	const videos = refs.filter((r) => r.kind === 'video');
-	if (videos.length > 1) return 'Input References accepts one video per request';
-	if (videos.some((r) => !/^https:\/\//i.test(r.url))) {
-		return 'A reference video must be an https:// link to the file (mp4, mov or webm, up to 50 MB)';
+): Issue | undefined {
+	if (refs.length > 4) {
+		return {
+			message: `'Input References' has ${refs.length} items, the limit is 4`,
+			description: `Remove ${plural(refs.length - 4, 'reference')}.`,
+		};
 	}
-	const big = refs.find((r) => r.url.startsWith('data:') && r.url.length > MAX_DATA_URL_LENGTH);
-	if (big) return 'A reference image from a binary field must be under 10 MB in base64. Use an https link.';
+	const videos = refs.filter((r) => r.kind === 'video');
+	if (videos.length > 1) {
+		return {
+			message: `'Input References' has ${videos.length} videos, the limit is 1`,
+			description: 'Keep one source video.',
+		};
+	}
+	if (videos.some((r) => !/^https:\/\//i.test(r.url))) {
+		return {
+			message: "'Input References': a video must be an https:// link",
+			description: 'Use a direct link to an mp4, mov or webm file up to 50 MB, served without redirects.',
+		};
+	}
+	if (refs.some((r) => r.url.startsWith('data:') && r.url.length > MAX_DATA_URL_LENGTH)) {
+		return {
+			message: "'Input References': an image from a binary field is over 10 MB in base64",
+			description: "Use an https:// link to the image instead: set 'Content Source' to 'URL'.",
+		};
+	}
 	if (!caps) return undefined;
 	const takes = caps.input_references ?? [];
 	for (const kind of ['image', 'video'] as const) {
 		if (refs.some((r) => r.kind === kind) && !takes.includes(kind)) {
-			return `${modelId} does not take a reference ${kind}`;
+			return {
+				message: `${modelId} does not take a reference ${kind} in 'Input References'`,
+				description: `Remove the ${kind}, or pick a model that works with a source ${kind}.`,
+			};
 		}
 	}
 	for (const need of requiredVideoInputs(caps)) {
-		const has =
-			refs.some((r) => r.kind === need) || (need === 'image' && frameCount > 0);
-		if (!has) return `${modelId} needs a source ${need}. Add it in Input References.`;
+		const has = refs.some((r) => r.kind === need) || (need === 'image' && frameCount > 0);
+		if (!has) {
+			return {
+				message: `${modelId} needs a source ${need}`,
+				description:
+					need === 'image'
+						? "Add a photo in 'Input References', or set a first frame."
+						: "Add the source video as an https:// link in 'Input References'.",
+			};
+		}
 	}
 	return undefined;
 }
@@ -154,8 +182,8 @@ export const generate: OperationHandler = async (ctx, i) => {
 	const refs: VideoReference[] = [];
 	for (const p of params) refs.push(await readReference(ctx, i, p));
 	const caps = (await findCatalogModel(ctx, 'video', model))?.video_capabilities;
-	const error = videoReferencesError(caps, refs, frames.length, model);
-	if (error) throw new NodeOperationError(ctx.getNode(), error, { itemIndex: i });
+	const issue = videoReferencesError(caps, refs, frames.length, model);
+	if (issue) throw issueError(ctx, i, issue);
 	if (refs.length) body.input_references = referenceParts(refs);
 
 	const job = await hubrisRequest<VideoJob>(ctx, { method: 'POST', path: '/videos', body });

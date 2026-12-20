@@ -1,8 +1,9 @@
 import type { IBinaryKeyData, IDataObject, IExecuteFunctions } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
 import { hubrisRequest } from '../lib/api';
 import { dataUrlFromBinary, imageMimeOf } from '../lib/binary';
 import { withCostRub } from '../lib/cost';
+import { issueError, plural } from '../lib/issue';
+import type { Issue } from '../lib/issue';
 import { findCatalogModel, getModelId } from '../lib/models';
 import type { ImageCapabilities } from '../lib/models';
 import type { OperationHandler } from './types';
@@ -81,31 +82,47 @@ export function imageCapsError(
 	caps: ImageCapabilities | undefined,
 	r: Pick<ImageRequest, 'references' | 'mask' | 'markup'>,
 	modelId: string,
-): string | undefined {
+): Issue | undefined {
 	if (!caps) return undefined;
 	const count = r.references.length;
 	const refs = caps.input_references;
 	if (!refs || refs.max === 0) {
-		if (count) return `${modelId} does not accept input images`;
+		if (count) {
+			return {
+				message: `${modelId} does not take 'Input Images'`,
+				description: "Remove the input images, or pick a model marked 'edits' in the 'Model' list.",
+			};
+		}
 	} else {
 		if (count < refs.min) {
-			return `${modelId} needs at least ${refs.min} input image${refs.min > 1 ? 's' : ''}`;
+			return {
+				message: `${modelId} needs at least ${plural(refs.min, 'image')} in 'Input Images'`,
+				description: "Add the picture to work on in 'Input Images'.",
+			};
 		}
 		if (count > refs.max) {
-			return `${modelId} accepts up to ${refs.max} input image${refs.max > 1 ? 's' : ''}, got ${count}`;
+			return {
+				message: `${modelId} takes up to ${plural(refs.max, 'image')} in 'Input Images', got ${count}`,
+				description: `Remove ${plural(count - refs.max, 'image')} from 'Input Images'.`,
+			};
 		}
 	}
-	if (r.mask && caps.region_edit !== 'mask') {
-		return `${modelId} does not take a mask. Region edit by mask works with models marked "region edit: mask".`;
-	}
-	if (r.markup && caps.region_edit !== 'markup') {
-		return `${modelId} does not take a markup. Region edit by markup works with models marked "region edit: markup".`;
+	for (const [kind, label] of [
+		['mask', 'Mask Binary Field'],
+		['markup', 'Markup Binary Field'],
+	] as const) {
+		if (r[kind] && caps.region_edit !== kind) {
+			return {
+				message: `${modelId} does not take '${label}'`,
+				description: `Clear '${label}', or pick a model marked 'region edit: ${kind}' in the 'Model' list.`,
+			};
+		}
 	}
 	if ((r.mask || r.markup) && count === 0) {
-		return 'A mask or markup needs the source picture in Input Images';
-	}
-	if (caps.endpoint === CHAT_ENDPOINT && (r.mask || r.markup)) {
-		return `${modelId} draws in chat and does not take a mask or markup`;
+		return {
+			message: `'${r.mask ? 'Mask Binary Field' : 'Markup Binary Field'}' needs a source picture`,
+			description: "Add the picture to edit in 'Input Images'. The mask or markup must have the same size.",
+		};
 	}
 	return undefined;
 }
@@ -132,8 +149,9 @@ export async function readImageInput(
 	if (p.source === 'url') {
 		const url = (p.url ?? '').trim();
 		if (!/^https:\/\//i.test(url)) {
-			throw new NodeOperationError(ctx.getNode(), `${label}: the URL must start with https://`, {
-				itemIndex: i,
+			throw issueError(ctx, i, {
+				message: `${label}: the URL must start with https://`,
+				description: "Use a direct https:// link to the image, or set 'Image Source' to 'Binary Field'.",
 			});
 		}
 		return url;
@@ -151,7 +169,7 @@ export const generate: OperationHandler = async (ctx, i) => {
 	const inputs = ctx.getNodeParameter('inputImages.items', i, []) as ImageInputParams[];
 	const references: string[] = [];
 	for (const [idx, p] of inputs.entries()) {
-		references.push(await readImageInput(ctx, i, p, `Input image ${idx + 1}`));
+		references.push(await readImageInput(ctx, i, p, `'Input Images' item ${idx + 1}`));
 	}
 	const request: ImageRequest = { model, prompt, options, references };
 	if (typeof options.maskBinaryProperty === 'string' && options.maskBinaryProperty) {
@@ -162,8 +180,8 @@ export const generate: OperationHandler = async (ctx, i) => {
 	}
 
 	const caps = (await findCatalogModel(ctx, 'image', model))?.image_capabilities;
-	const error = imageCapsError(caps, request, model);
-	if (error) throw new NodeOperationError(ctx.getNode(), error, { itemIndex: i });
+	const issue = imageCapsError(caps, request, model);
+	if (issue) throw issueError(ctx, i, issue);
 
 	let images: GeneratedImage[];
 	let base: IDataObject;
@@ -192,7 +210,10 @@ export const generate: OperationHandler = async (ctx, i) => {
 		base = withCostRub({ model, created: response.created, usage: response.usage });
 	}
 	if (!images.length) {
-		throw new NodeOperationError(ctx.getNode(), 'The API returned no images', { itemIndex: i });
+		throw issueError(ctx, i, {
+			message: `${model} returned no images`,
+			description: 'Run the node again, or change the prompt or the model.',
+		});
 	}
 
 	const prepared = await Promise.all(
