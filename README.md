@@ -40,7 +40,7 @@ The credential test calls `GET /v1/key`, so a wrong or disabled key is reported 
 | Audio | Generate Speech | `POST /audio/speech`. Voice from the model's list, speed, **Instructions** (how to speak, in plain words). Returns an MP3, WAV or PCM file in a binary field. |
 | Video | Generate | `POST /videos`. Prompt, first and last frame, **Input References** (up to 4: images by binary field or link, one video by https link), upscale factor and creativity for upscale models. Starts the job and returns its ID and status right away — the node never waits. |
 | Video | Get | Checks a job by ID and downloads the MP4 once `status` is `completed`. Videos are stored for 72 hours. |
-| Rerank | Rerank | `POST /rerank`. Sorts up to 1000 documents (one per line, or a JSON array of strings, `{text}` or `{text, image}`) by a query; returns `results` with `index` and `relevance_score`. |
+| Document | Rerank | `POST /rerank`. Sorts up to 1000 documents (one per line, or a JSON array of strings, `{text}` or `{text, image}`) by a query; returns `results` with `index` and `relevance_score`. |
 | Decision | Ask | `POST /decisions`. Yes/no (`noul`), choice and scale (`score`) questions about a text or JSON state, answered with probabilities in one request. |
 | Account | Get Key Info | `GET /key`: spending limit, usage in the current period, balance. |
 
@@ -63,6 +63,20 @@ Generate an article and a cover image, then post both to your CMS:
 3. **Hubris → Image → Generate** — model `google/gemini-2.5-flash-image`, prompt `{{ $json.json.prompt }}`.
 4. Your CMS node — text from step 1, image from the `data` binary field of step 3.
 
+## More examples
+
+**Ask about a PDF.** **HTTP Request** downloads the file (Response Format *File*) → **Hubris → Text → Chat**, model `anthropic/claude-sonnet-5`, prompt `List the deadlines in this contract`, **Attachments** → *File (PDF)* from the `data` binary field.
+
+**Answer a voice message.** A messenger trigger gives the recording in `data` → **Hubris → Text → Chat**, model `google/gemini-3.8-flash`, prompt `Reply to this message`, **Attachments** → *Audio* from `data`. Add **Voice Answer** with `openai/gpt-audio` to reply with speech.
+
+**Who said what.** **Hubris → Audio → Transcribe**, model `microsoft/mai-transcribe-2.5`, Response Format *Verbose JSON*, **Identify Speakers** on, **Key Terms** `Hubris, n8n`. Each item of `segments` and `words` carries `speaker`.
+
+**Edit a product photo.** **Hubris → Image → Generate**, model `black-forest-labs/flux-3-1-image`, prompt `A blue glass ball`, **Input Images** → the photo from `data`, **Mask Binary Field** `mask` (black image of the same size with the area to redraw in white).
+
+**Search a knowledge base.** Vector search returns 50 candidates → **Hubris → Document → Rerank**, model `cohere/rerank-v3.5`, query `{{ $json.question }}`, documents `{{ $json.candidates }}` (a JSON array), Top N `5` → pass `results` to **Hubris → Text → Chat**.
+
+**Route a support email.** **Hubris → Decision → Ask**, model `typesafe/jev-1.13`, State `{{ $json.body }}`, Questions `{"urgent": {"type": "noul", "instructions": "Is it urgent?"}, "team": {"type": "choice", "instructions": "Which team should answer?", "criteria": {"billing": "Payments", "tech": "Errors"}}}` → **Switch** on `answers.team.choice`.
+
 ## Waiting for a video
 
 Video generation runs on the provider side and takes minutes, so the node never blocks the workflow. Build the wait yourself:
@@ -76,7 +90,7 @@ The same job ID also works from another workflow or a later run, as long as it i
 
 ## Changelog
 
-- **0.3.0** — Chat attachments (PDF, video, voice) and voice answers; image editing with input images, mask and markup, image options, chat-based image models; Speech instructions; Transcribe speaker labels and key terms; Video input references, upscale factor and creativity; new Rerank and Decision resources; model lists show capabilities and the node checks model limits before the request.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Errors
 
