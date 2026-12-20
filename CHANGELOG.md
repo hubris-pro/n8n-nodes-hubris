@@ -2,6 +2,11 @@
 
 All notable changes to `n8n-nodes-hubris`. Versions follow [semver](https://semver.org); every version is published from GitHub Actions with npm provenance.
 
+## 0.3.2 — 2026-12-21
+
+### Fixed
+- **Audio → Generate Speech**: WAV is no longer offered or sent, because `/audio/speech` accepts only MP3 and PCM. Gemini TTS without an explicit format got a 400; now the node picks MP3, or PCM for models without MP3. A workflow saved with WAV gets a message before the request that lists the formats the model accepts.
+
 ## 0.3.1 — 2026-12-20
 
 ### Changed
