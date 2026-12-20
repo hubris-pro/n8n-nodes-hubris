@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to `n8n-nodes-hubris`. Versions follow [semver](https://semver.org); every version is published from GitHub Actions with npm provenance.
+
+## 0.3.1 — 2026-12-20
+
+### Changed
+- The rerank operation moved to a **Document** resource (**Document → Rerank**), so the operation name no longer repeats the resource. Workflows built with 0.3.0 need the resource picked again.
+- Messages the node shows before sending a request now name the parameter and say how to fix it in the error description.
+- Placeholders start with "e.g.", parameter names in descriptions are in single quotes.
+
+### Added
+- `CHANGELOG.md` in the package and the repository; README examples for the operations added in 0.3.0.
+
+## 0.3.0 — 2026-12-20
+
+### Added
+- **Text → Chat**: **Attachments**, each sent as a separate part of the user message: PDF and other documents (`file`), images (`image_url`), YouTube links or video files (`video_url`, optional `processing`), voice recordings (`input_audio`, format from the file name). OpenAI models refuse FLAC and AAC; the node says so before the request.
+- **Text → Chat**: **Voice Answer** for models with audio output (`openai/gpt-audio`). The node sends `modalities: ["text","audio"]` with `stream: true`, reads the whole SSE body and returns the sound as a WAV (PCM16) or MP3 file plus its `transcript`.
+- **Image → Generate**: **Input Images** (binary fields or https links) for editing, combining and style references; aspect ratio, resolution, quality, background, output format and compression, seed; region edit by mask (FLUX 3.1) and markup (GPT Image 2.6). Models that draw in chat (Nano Banana, GPT-5 Image) are called through `/chat/completions`. The file type comes from `media_type`, so vector images keep `.svg`.
+- **Audio → Generate Speech**: **Instructions** (how to speak) and WAV output; without an explicit format the node picks MP3, or WAV for models without MP3.
+- **Audio → Transcribe**: **Identify Speakers** (`diarize`) and **Key Terms** (`keyterms`, up to 1000).
+- **Video → Generate**: **Input References** (up to 4; images by binary field or link, one video by https link), **Upscale Factor** and **Creativity** for upscale models.
+- New resources: **Rerank** (`POST /rerank`) and **Decision → Ask** (`POST /decisions`).
+- Model lists show what each model can do next to its price, and the node checks the selected model's limits from the catalog before sending a request.
+
+## 0.2.2 — 2026-12-08
+- Repository moved to the `hubris-pro` GitHub organization; releases are published from its Actions.
+
+## 0.2.1 — 2026-11-28
+- Code comments in English only (n8n review).
+
+## 0.2.0 — 2026-11-27
+- **Base URL** in the credentials is a list: Hubris (`api.hubris.pro`, default), Hubris Legacy (`api.hubris.pw`), Custom. Credentials saved before 0.2.0 keep working.
+
+## 0.1.6 — 2026-09-03
+- **Video → Generate** returns the job ID right away and **Video → Get** checks status and downloads the file; the node no longer waits or polls on its own (n8n review).
+
+## 0.1.5 — 2026-09-03
+- Codex categories limited to the ones allowed for community nodes (n8n review).
+
+## 0.1.0 – 0.1.4 — 2026-09-02
+- First releases: Hubris API credentials; Text (Chat, Response), Embedding, Image, Audio (Transcribe, Generate Speech), Video and Account operations; the Hubris Chat Model sub-node; voice list from the selected speech model; Chat Model support on n8n older than 2.20.
