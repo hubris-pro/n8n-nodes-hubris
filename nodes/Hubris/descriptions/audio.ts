@@ -151,10 +151,9 @@ export const audioSpeechFields: INodeProperties[] = [
 				options: [
 					{ name: 'MP3', value: 'mp3' },
 					{ name: 'PCM (16-Bit LE)', value: 'pcm' },
-					{ name: 'WAV', value: 'wav' },
 				],
 				description:
-					'Audio container of the output file. When not set, MP3 is used, or WAV for models without MP3.',
+					'Audio container of the output file. When not set, MP3 is used, or PCM (raw 16-bit audio without a header) for models without MP3.',
 			},
 			{
 				displayName: 'Speed',

@@ -109,8 +109,8 @@ describe('speech', () => {
 		expect(speechCapsError(caps, { instructions: 'calm', responseFormat: 'mp3' }, 'm')?.message).toBe(
 			"'Instructions' is not available for m",
 		);
-		expect(speechCapsError(caps, { responseFormat: 'wav' }, 'm')?.description).toBe(
-			'Choose one of: mp3, pcm.',
+		expect(speechCapsError({ response_formats: ['mp3'] }, { responseFormat: 'pcm' }, 'm')?.description).toBe(
+			'Choose one of: mp3.',
 		);
 		expect(speechCapsError({ speed: null }, { speed: 1.2, responseFormat: 'mp3' }, 'm')?.message).toBe(
 			"'Speed' is not available for m",
@@ -118,10 +118,24 @@ describe('speech', () => {
 		expect(speechCapsError(caps, { speed: 1, responseFormat: 'mp3' }, 'm')).toBeUndefined();
 	});
 
-	it('picks MP3, else WAV, else the first format', () => {
+	it('picks MP3 when the model has it, else PCM, never WAV', () => {
 		expect(defaultSpeechFormat(undefined)).toBe('mp3');
 		expect(defaultSpeechFormat({ response_formats: ['mp3', 'pcm'] })).toBe('mp3');
-		expect(defaultSpeechFormat({ response_formats: ['pcm', 'wav'] })).toBe('wav');
+		expect(defaultSpeechFormat({ response_formats: ['mp3', 'pcm', 'wav'] })).toBe('mp3');
+		expect(defaultSpeechFormat({ response_formats: ['pcm', 'wav'] })).toBe('pcm');
 		expect(defaultSpeechFormat({ response_formats: ['pcm'] })).toBe('pcm');
+	});
+
+	it('refuses WAV, which /audio/speech does not accept, even when the catalog lists it', () => {
+		const gemini = { response_formats: ['pcm', 'wav'] };
+		expect(speechCapsError(gemini, { responseFormat: 'wav' }, 'google/gemini-2.5-flash-tts')).toEqual({
+			message: "'Response Format' wav is not available for google/gemini-2.5-flash-tts",
+			description: 'Choose one of: pcm.',
+		});
+		expect(speechCapsError(undefined, { responseFormat: 'wav' }, 'm')?.description).toBe(
+			'Choose one of: mp3, pcm.',
+		);
+		expect(speechCapsError(gemini, { responseFormat: 'mp3' }, 'g')?.description).toBe('Choose one of: pcm.');
+		expect(speechCapsError(gemini, { responseFormat: 'pcm' }, 'g')).toBeUndefined();
 	});
 });
