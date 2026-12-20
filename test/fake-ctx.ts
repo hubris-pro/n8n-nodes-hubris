@@ -6,6 +6,7 @@ export interface SentRequest {
 	body?: IDataObject;
 	qs?: IDataObject;
 	headers?: Record<string, string>;
+	timeout?: number;
 }
 
 type Route = (req: SentRequest) => { statusCode?: number; body: unknown; headers?: Record<string, string> } | undefined;
@@ -31,6 +32,7 @@ export function fakeCtx(
 			return value;
 		},
 		continueOnFail: () => false,
+		getCurrentNodeParameter: (name: string) => params[name],
 		helpers: {
 			assertBinaryData: (_i: number, field: string) => {
 				const b = binary[field];
@@ -50,6 +52,7 @@ export function fakeCtx(
 					body: options.body as IDataObject | undefined,
 					qs: options.qs as IDataObject | undefined,
 					headers: options.headers as Record<string, string> | undefined,
+					timeout: options.timeout as number | undefined,
 				};
 				sent.push(req);
 				const res = route(req);
