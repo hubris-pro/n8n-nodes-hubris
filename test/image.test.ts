@@ -5,6 +5,7 @@ import {
 	buildImageBody,
 	chatImages,
 	imageCapsError,
+	imageProviderPart,
 } from '../nodes/Hubris/operations/image';
 
 const ref = 'data:image/png;base64,AA==';
@@ -140,5 +141,42 @@ describe('chatImages and imageMimeOf', () => {
 			ext: 'svg',
 		});
 		expect(imageMimeOf(Buffer.from([0xff, 0xd8, 0xff]))).toEqual({ mime: 'image/jpeg', ext: 'jpg' });
+	});
+});
+
+describe('image provider options', () => {
+	it('sends provider options under the vendor of the model', () => {
+		expect(
+			buildImageBody({
+				model: 'openai/gpt-image-2.6-flare',
+				prompt: 'p',
+				options: {},
+				references: [],
+				providerOptions: { moderation: 'low' },
+			}).provider,
+		).toEqual({ options: { openai: { moderation: 'low' } } });
+	});
+
+	it('merges the FLUX mask with provider options instead of replacing them', () => {
+		expect(
+			imageProviderPart({
+				model: 'black-forest-labs/flux-3-1-image',
+				mask: 'data:image/png;base64,iVBO',
+				providerOptions: { safety_tolerance: 4, mask: 'ignored' },
+			}),
+		).toEqual({ options: { 'black-forest-labs': { safety_tolerance: 4, mask: 'data:image/png;base64,iVBO' } } });
+		expect(imageProviderPart({ model: 'black-forest-labs/flux-3-1-image', mask: 'data:m' })).toEqual({
+			options: { 'black-forest-labs': { mask: 'data:m' } },
+		});
+		expect(imageProviderPart({ model: 'recraft/recraft-v3' })).toBeUndefined();
+	});
+
+	it('refuses provider options on models that draw in chat', () => {
+		expect(
+			imageCapsError({ endpoint: '/v1/chat/completions' }, { references: [], providerOptions: { x: 1 } }, 'google/gemini-3-pro-image'),
+		).toEqual({
+			message: "'Provider Options' is not available for google/gemini-3-pro-image, which draws in chat",
+			description: "Clear 'Provider Options', or pick a model not marked 'draws in chat'.",
+		});
 	});
 });

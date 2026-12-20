@@ -3,12 +3,12 @@ import type { IDataObject } from 'n8n-workflow';
 import {
 	generate,
 	idempotencyKeyError,
-	parseProviderOptions,
 	providerPart,
 	referenceParts,
 	videoProviderOptionsError,
 	videoReferencesError,
 } from '../nodes/Hubris/operations/video';
+import { parseProviderOptions } from '../nodes/Hubris/lib/provider-options';
 import { fakeCtx, path } from './fake-ctx';
 import type { SentRequest } from './fake-ctx';
 

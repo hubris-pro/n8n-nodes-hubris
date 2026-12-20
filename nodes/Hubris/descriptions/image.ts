@@ -153,6 +153,14 @@ export const imageFields: INodeProperties[] = [
 				],
 				description: 'File format of the image, when the model offers a choice',
 			},
+			{
+				displayName: 'Provider Options',
+				name: 'providerOptions',
+				type: 'json',
+				default: '{}',
+				description:
+					"Model-specific settings as a JSON object, sent as 'provider.options.&lt;vendor&gt;' (the vendor is the model ID before '/'): e.g. {\"moderation\": \"low\"} for GPT Image, {\"safety_tolerance\": 4} for FLUX, 'style' and 'controls' for Recraft. A setting the model does not have is dropped without an error.",
+			},
 			binaryPropertyOutput('data'),
 			{
 				displayName: 'Quality',
