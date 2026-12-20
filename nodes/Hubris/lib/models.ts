@@ -7,17 +7,115 @@ import type {
 	INodePropertyOptions,
 } from 'n8n-workflow';
 import { hubrisRequest } from './api';
+import type { HubrisContext } from './api';
+
+export interface Range {
+	min: number;
+	max: number;
+}
+
+export interface ImageCapabilities {
+	endpoint?: string;
+	input_references?: Range & { min_edge?: number; max_pixels?: number };
+	input_role?: string | null;
+	region_edit?: 'mask' | 'markup' | null;
+	background?: string[];
+	output_format?: string[];
+	n?: Range;
+}
+
+export interface VideoCapabilities {
+	input_references?: string[];
+	frame_images?: string[];
+	/** A list in GET /models, a single value in GET /videos/models. */
+	required_input?: string[] | string | null;
+	upscale_factor?: Range | null;
+	creativity?: Range | null;
+}
+
+export interface SpeechCapabilities {
+	response_formats?: string[];
+	speed?: Range | null;
+	instructions?: boolean;
+	voice_reference?: { max: number } | null;
+}
+
+export interface TranscriptionCapabilities {
+	response_formats?: string[];
+	timestamp_granularities?: string[];
+	diarize?: boolean;
+	keyterms_max?: number | null;
+}
+
+export interface RerankCapabilities {
+	inputs?: string[];
+	max_documents?: number;
+	top_n?: boolean;
+}
 
 export interface CatalogModel {
 	id: string;
 	display_name?: string;
+	input_modalities?: string[];
 	output_modalities?: string[];
+	supported_voices?: unknown;
+	image_capabilities?: ImageCapabilities;
+	video_capabilities?: VideoCapabilities;
+	speech_capabilities?: SpeechCapabilities;
+	transcription_capabilities?: TranscriptionCapabilities;
+	rerank_capabilities?: RerankCapabilities;
 	pricing?: {
 		unit?: string;
 		input_rub_per_million?: number;
 		output_rub_per_million?: number;
 		per_unit?: Array<{ sku?: string; price_rub?: number; unit?: string }>;
 	};
+}
+
+/** Modalities of the operation model lists, as accepted by GET /models?output_modalities=. */
+export type Modality =
+	| 'text'
+	| 'image'
+	| 'video'
+	| 'speech'
+	| 'transcription'
+	| 'embeddings'
+	| 'rerank'
+	| 'decisions';
+
+/**
+ * One catalog request per modality per context: every item of an execution and
+ * every keystroke of a list search reuse it.
+ */
+const catalogCache = new WeakMap<object, Map<string, Promise<CatalogModel[]>>>();
+
+export async function fetchCatalog(ctx: HubrisContext, modality: Modality): Promise<CatalogModel[]> {
+	let byModality = catalogCache.get(ctx);
+	if (!byModality) {
+		byModality = new Map();
+		catalogCache.set(ctx, byModality);
+	}
+	let pending = byModality.get(modality);
+	if (!pending) {
+		pending = hubrisRequest<{ data: CatalogModel[] }>(ctx, {
+			method: 'GET',
+			path: '/models',
+			qs: { output_modalities: modality },
+		}).then((body) => body.data ?? []);
+		byModality.set(modality, pending);
+		pending.catch(() => byModality?.delete(modality));
+	}
+	return pending;
+}
+
+/** Catalog row of a model, or undefined when the ID is not in the list (then checks are skipped). */
+export async function findCatalogModel(
+	ctx: HubrisContext,
+	modality: Modality,
+	modelId: string,
+): Promise<CatalogModel | undefined> {
+	const models = await fetchCatalog(ctx, modality);
+	return models.find((m) => m.id === modelId);
 }
 
 function priceLabel(model: CatalogModel): string | undefined {
@@ -32,17 +130,61 @@ function priceLabel(model: CatalogModel): string | undefined {
 	return undefined;
 }
 
+/** A video model's required inputs as a list, whichever catalog the row came from. */
+export function requiredVideoInputs(caps: VideoCapabilities | undefined): string[] {
+	const raw = caps?.required_input;
+	if (!raw) return [];
+	return (Array.isArray(raw) ? raw : [raw]).filter((t) => t === 'image' || t === 'video');
+}
+
+/** Short capability notes shown next to the price in the model list. */
+export function capabilityLabel(model: CatalogModel): string | undefined {
+	const notes: string[] = [];
+	const img = model.image_capabilities;
+	if (img) {
+		const refs = img.input_references;
+		if (refs && refs.max > 0) {
+			const count = refs.min === refs.max ? `${refs.max}` : `up to ${refs.max}`;
+			notes.push(
+				refs.min > 0 ? `needs ${count} input image${refs.max > 1 ? 's' : ''}` : `edits ${count} images`,
+			);
+		}
+		if (img.region_edit) notes.push(`region edit: ${img.region_edit}`);
+		if (img.background?.includes('transparent')) notes.push('transparent background');
+		if (img.endpoint === '/v1/chat/completions') notes.push('draws in chat');
+	}
+	const vid = model.video_capabilities;
+	if (vid) {
+		for (const t of requiredVideoInputs(vid)) notes.push(`needs a source ${t}`);
+		if (vid.upscale_factor) notes.push(`upscale ×${vid.upscale_factor.min}–${vid.upscale_factor.max}`);
+	}
+	const speech = model.speech_capabilities;
+	if (speech) {
+		if (speech.speed) notes.push(`speed ${speech.speed.min}–${speech.speed.max}`);
+		if (speech.instructions) notes.push('instructions');
+	}
+	const stt = model.transcription_capabilities;
+	if (stt) {
+		if (stt.diarize) notes.push('speaker labels');
+		if (stt.keyterms_max) notes.push(`key terms up to ${stt.keyterms_max}`);
+	}
+	if (model.rerank_capabilities?.inputs?.includes('image')) notes.push('text and images');
+	return notes.length ? notes.join(' · ') : undefined;
+}
+
 /**
- * Which catalog rows belong to an operation. Chat models that also draw pictures
- * (output text+image) are served by /chat/completions, not /images/generations,
- * so the image list keeps only image-only rows.
+ * Which catalog rows belong to an operation. A model with `image_capabilities` is
+ * served by the Image operation whichever endpoint it uses; other chat models that
+ * also output images stay in the text list only.
  */
 export function matchesModality(model: CatalogModel, modality: string): boolean {
 	const out = model.output_modalities ?? ['text'];
 	if (modality === 'text') {
 		return out.includes('text') && !out.includes('speech') && !out.includes('embeddings');
 	}
-	if (modality === 'image') return out.includes('image') && !out.includes('text');
+	if (modality === 'image') {
+		return model.image_capabilities !== undefined || (out.includes('image') && !out.includes('text'));
+	}
 	return out.includes(modality);
 }
 
@@ -55,34 +197,21 @@ export function toModelSearchItems(models: CatalogModel[], filter?: string): INo
 				m.id.toLowerCase().includes(needle) ||
 				(m.display_name ?? '').toLowerCase().includes(needle),
 		)
-		.map((m) => ({ name: m.display_name || m.id, value: m.id, description: priceLabel(m) }))
+		.map((m) => {
+			const description = [priceLabel(m), capabilityLabel(m)].filter(Boolean).join(' · ');
+			return { name: m.display_name || m.id, value: m.id, description: description || undefined };
+		})
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** GET /models?output_modalities=<modality>. The text list excludes speech and embedding models. */
 export async function searchModels(
 	ctx: ILoadOptionsFunctions,
-	modality: string,
+	modality: Modality,
 	filter?: string,
 ): Promise<INodeListSearchResult> {
-	const body = await hubrisRequest<{ data: CatalogModel[] }>(ctx, {
-		method: 'GET',
-		path: '/models',
-		qs: { output_modalities: modality },
-	});
-	const models = body.data.filter((m) => matchesModality(m, modality));
+	const models = (await fetchCatalog(ctx, modality)).filter((m) => matchesModality(m, modality));
 	return { results: toModelSearchItems(models, filter) };
-}
-
-export async function searchVideoModels(
-	ctx: ILoadOptionsFunctions,
-	filter?: string,
-): Promise<INodeListSearchResult> {
-	const body = await hubrisRequest<{ data: CatalogModel[] }>(ctx, {
-		method: 'GET',
-		path: '/videos/models',
-	});
-	return { results: toModelSearchItems(body.data, filter) };
 }
 
 export function voicesToOptions(voices: unknown): INodePropertyOptions[] {
@@ -99,11 +228,7 @@ export async function getVoicesForSelectedModel(
 	const raw = ctx.getCurrentNodeParameter('model') as string | { value?: string } | undefined;
 	const modelId = typeof raw === 'string' ? raw : raw?.value;
 	if (!modelId) return [];
-	const body = await hubrisRequest<{ data: Array<CatalogModel & { supported_voices?: unknown }> }>(
-		ctx,
-		{ method: 'GET', path: '/models', qs: { output_modalities: 'speech' } },
-	);
-	const model = body.data.find((m) => m.id === modelId);
+	const model = await findCatalogModel(ctx, 'speech', modelId);
 	return voicesToOptions(model?.supported_voices);
 }
 

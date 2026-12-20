@@ -46,6 +46,24 @@ export const audioTranscribeFields: INodeProperties[] = [
 		displayOptions: show('transcribe'),
 		options: [
 			{
+				displayName: 'Identify Speakers',
+				name: 'diarize',
+				type: 'boolean',
+				default: false,
+				description:
+					'Whether to label who speaks. With Verbose JSON the speaker number is in segments[].speaker and words[].speaker. Only models with "speaker labels" in the list.',
+			},
+			{
+				displayName: 'Key Terms',
+				name: 'keyterms',
+				type: 'string',
+				typeOptions: { rows: 2 },
+				default: '',
+				placeholder: 'Hubris, n8n, Wildberries',
+				description:
+					'Names and terms the model should recognize, comma- or newline-separated (up to 1000; the model limit is shown in the list)',
+			},
+			{
 				displayName: 'Language',
 				name: 'language',
 				type: 'string',
@@ -114,6 +132,16 @@ export const audioSpeechFields: INodeProperties[] = [
 		default: {},
 		displayOptions: show('speech'),
 		options: [
+			{
+				displayName: 'Instructions',
+				name: 'instructions',
+				type: 'string',
+				typeOptions: { rows: 2 },
+				default: '',
+				placeholder: 'Calm and warm, like an evening news anchor',
+				description:
+					'How to speak, in plain words. Only models with "instructions" in the list.',
+			},
 			binaryPropertyOutput('data'),
 			{
 				displayName: 'Response Format',
@@ -123,8 +151,10 @@ export const audioSpeechFields: INodeProperties[] = [
 				options: [
 					{ name: 'MP3', value: 'mp3' },
 					{ name: 'PCM (16-Bit LE)', value: 'pcm' },
+					{ name: 'WAV', value: 'wav' },
 				],
-				description: 'Audio container of the output file',
+				description:
+					'Audio container of the output file. When not set, MP3 is used, or WAV for models without MP3.',
 			},
 			{
 				displayName: 'Speed',
@@ -132,7 +162,8 @@ export const audioSpeechFields: INodeProperties[] = [
 				type: 'number',
 				default: 1,
 				typeOptions: { minValue: 0.25, maxValue: 4, numberPrecision: 2 },
-				description: 'Playback speed multiplier when the model supports it',
+				description:
+					'Playback speed multiplier. Each model has its own range, shown in the list (for example "speed 0.5–2").',
 			},
 		],
 	},

@@ -39,6 +39,64 @@ export const videoGenerateFields: INodeProperties[] = [
 		displayOptions: show('generate'),
 	},
 	{
+		displayName: 'Input References',
+		name: 'inputReferences',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		placeholder: 'Add Reference',
+		default: {},
+		description:
+			'Source video or photos for models that work with existing footage: upscale and edit a video, animate a photo into an avatar. Up to 4 items, one video at most. Models that need a source say so in the list.',
+		displayOptions: show('generate'),
+		options: [
+			{
+				name: 'items',
+				displayName: 'Reference',
+				values: [
+					{
+						displayName: 'Content',
+						name: 'kind',
+						type: 'options',
+						default: 'image',
+						options: [
+							{ name: 'Image', value: 'image' },
+							{ name: 'Video', value: 'video', description: 'HTTPS link only' },
+						],
+					},
+					{
+						displayName: 'Content Source',
+						name: 'source',
+						type: 'options',
+						default: 'url',
+						options: [
+							{ name: 'Binary Field', value: 'binary' },
+							{ name: 'URL', value: 'url' },
+						],
+						displayOptions: { show: { kind: ['image'] } },
+					},
+					{
+						displayName: 'Input Binary Field',
+						name: 'binaryPropertyName',
+						type: 'string',
+						default: 'data',
+						hint: 'PNG or JPEG image, under 10 MB in base64',
+						displayOptions: { show: { kind: ['image'], source: ['binary'] } },
+					},
+					{
+						displayName: 'URL',
+						name: 'url',
+						type: 'string',
+						default: '',
+						placeholder: 'https://example.com/source.mp4',
+						description:
+							'Direct HTTPS link to the file. A video must be mp4, mov or webm, up to 50 MB, served without redirects.',
+						displayOptions: { hide: { source: ['binary'] } },
+					},
+				],
+			},
+		],
+	},
+	{
 		displayName:
 			'Generation takes a few minutes. This operation returns a job ID right away — add a Wait node and the Get operation to fetch the finished video.',
 		name: 'asyncNotice',
@@ -61,6 +119,15 @@ export const videoGenerateFields: INodeProperties[] = [
 				default: '',
 				placeholder: '16:9',
 				description: 'Aspect ratio supported by the model',
+			},
+			{
+				displayName: 'Creativity',
+				name: 'creativity',
+				type: 'number',
+				default: -1,
+				typeOptions: { minValue: -1, maxValue: 1, numberPrecision: 2 },
+				description:
+					'Upscale models only: from 0 (precise, no invented detail) to 1 (creative). -1 keeps the model default.',
 			},
 			{
 				displayName: 'Duration (Seconds)',
@@ -127,6 +194,20 @@ export const videoGenerateFields: INodeProperties[] = [
 				default: '',
 				placeholder: '1280x720',
 				description: 'Exact frame size supported by the model',
+			},
+			{
+				displayName: 'Upscale Factor',
+				name: 'upscale_factor',
+				type: 'options',
+				default: 0,
+				options: [
+					{ name: 'Model Default', value: 0 },
+					{ name: '×1.5', value: 1.5 },
+					{ name: '×2', value: 2 },
+					{ name: '×2.5', value: 2.5 },
+					{ name: '×3', value: 3 },
+				],
+				description: 'Upscale models only: how many times to enlarge the source video',
 			},
 		],
 	},

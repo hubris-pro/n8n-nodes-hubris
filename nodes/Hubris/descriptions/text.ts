@@ -106,6 +106,185 @@ export const textChatFields: INodeProperties[] = [
 		displayOptions: { show: { resource: ['text'], operation: ['chat'], promptMode: ['simple'] } },
 	},
 	{
+		displayName: 'Attachments',
+		name: 'attachments',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		placeholder: 'Add Attachment',
+		default: {},
+		description:
+			'Files sent with the prompt, each as a separate part of the message: PDF and other documents, images, video and voice recordings',
+		displayOptions: { show: { resource: ['text'], operation: ['chat'], promptMode: ['simple'] } },
+		options: [
+			{
+				name: 'items',
+				displayName: 'Attachment',
+				values: [
+					{
+						displayName: 'Attachment',
+						name: 'type',
+						type: 'options',
+						default: 'file',
+						options: [
+							{
+								name: 'Audio',
+								value: 'audio',
+								description: 'Voice recording for models that accept audio',
+							},
+							{
+								name: 'File (PDF)',
+								value: 'file',
+								description: 'PDF or another document',
+							},
+							{
+								name: 'Image',
+								value: 'image',
+								description: 'Picture for vision models',
+							},
+							{
+								name: 'Video',
+								value: 'video',
+								description: 'YouTube link or video file for models that watch video',
+							},
+						]
+					},
+					{
+						displayName: 'Attachment Source',
+						name: 'source',
+						type: 'options',
+						default: 'binary',
+						options: [
+							{
+								name: 'Binary Field',
+								value: 'binary',
+							},
+							{
+								name: 'URL',
+								value: 'url',
+							},
+					]
+					},
+					{
+						displayName: 'Audio Format',
+						name: 'audioFormat',
+						type: 'options',
+						default: 'auto',
+						options: [
+							{
+								name: 'AAC',
+								value: 'aac',
+							},
+							{
+								name: 'AIFF',
+								value: 'aiff',
+							},
+							{
+								name: 'Auto (From File Name)',
+								value: 'auto',
+							},
+							{
+								name: 'FLAC',
+								value: 'flac',
+							},
+							{
+								name: 'M4A',
+								value: 'm4a',
+							},
+							{
+								name: 'MP3',
+								value: 'mp3',
+							},
+							{
+								name: 'OGG',
+								value: 'ogg',
+							},
+							{
+								name: 'PCM 16-Bit',
+								value: 'pcm16',
+							},
+							{
+								name: 'PCM 24-Bit',
+								value: 'pcm24',
+							},
+							{
+								name: 'WAV',
+								value: 'wav',
+							},
+					],
+						description: 'OpenAI models do not accept FLAC and AAC',
+					},
+					{
+						displayName: 'File Name',
+						name: 'fileName',
+						type: 'string',
+						default: '',
+						placeholder: 'contract.pdf',
+						description: 'Name of the document. Defaults to the name of the binary file.',
+					},
+					{
+						displayName: 'Image Detail',
+						name: 'imageDetail',
+						type: 'options',
+						default: 'auto',
+						options: [
+							{
+								name: 'Auto',
+								value: 'auto',
+							},
+							{
+								name: 'High',
+								value: 'high',
+							},
+							{
+								name: 'Low',
+								value: 'low',
+							},
+					]
+					},
+					{
+						displayName: 'Input Binary Field',
+						name: 'binaryPropertyName',
+						type: 'string',
+						default: 'data',
+							hint:	'The name of the input binary field with the file',
+					},
+					{
+						displayName: 'URL',
+						name: 'url',
+						type: 'string',
+						default: '',
+						placeholder: 'https://youtu.be/...',
+						description: 'Public HTTPS link:\ta YouTube video, a PDF or an image',
+					},
+					{
+						displayName: 'Video Processing',
+						name: 'processing',
+						type: 'options',
+						default: 'default',
+						options: [
+							{
+								name: 'Default',
+								value: 'default',
+								description: 'Let the model decide',
+							},
+							{
+								name: 'Agentic',
+								value: 'agentic',
+								description: 'The model moves through the video itself. Cheaper on long videos.',
+							},
+							{
+								name: 'Static',
+								value: 'static',
+								description: 'The model watches the whole video at a fixed frame rate',
+							},
+					],
+						description: 'How Gemini models process the video',
+					},
+			],
+			},
+		],
+	},
+	{
 		displayName: 'Messages',
 		name: 'messagesJson',
 		type: 'json',
@@ -177,6 +356,13 @@ export const textChatFields: INodeProperties[] = [
 				typeOptions: { minValue: -2, maxValue: 2, numberPrecision: 2 },
 				description: 'Penalizes tokens that already appeared at least once',
 			},
+			{
+				displayName: 'Put Voice Answer in Field',
+				name: 'voiceBinaryProperty',
+				type: 'string',
+				default: 'data',
+				description: 'Name of the output binary field for the voice answer',
+			},
 			reasoningEffortOption,
 			{
 				displayName: 'Response Format',
@@ -214,6 +400,34 @@ export const textChatFields: INodeProperties[] = [
 				default: 1,
 				typeOptions: { minValue: 0, maxValue: 1, numberPrecision: 2 },
 				description: 'Nucleus sampling threshold. Sent only when set.',
+			},
+			{
+				displayName: 'Voice',
+				name: 'voice',
+				type: 'string',
+				default: 'alloy',
+				description:
+					'Voice of the spoken answer, for example alloy, coral or sage for openai/gpt-audio models',
+			},
+			{
+				displayName: 'Voice Answer',
+				name: 'voiceAnswer',
+				type: 'boolean',
+				default: false,
+				description:
+					'Whether the model also answers with speech (models with audio output, such as openai/gpt-audio). The sound is returned as a binary file.',
+			},
+			{
+				displayName: 'Voice Answer Format',
+				name: 'voiceFormat',
+				type: 'options',
+				default: 'pcm16',
+				options: [
+					{ name: 'MP3', value: 'mp3' },
+					{ name: 'PCM16 (Saved as WAV)', value: 'pcm16' },
+					{ name: 'WAV', value: 'wav' },
+				],
+				description: 'Format of the voice answer. PCM16 is wrapped into a WAV file at 24 kHz.',
 			},
 		],
 	},

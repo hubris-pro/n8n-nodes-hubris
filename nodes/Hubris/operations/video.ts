@@ -1,8 +1,10 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
+import { NodeOperationError } from 'n8n-workflow';
 import { hubrisRequest, hubrisRequestBinary } from '../lib/api';
 import { dataUrlFromBinary } from '../lib/binary';
 import { withCostRub } from '../lib/cost';
-import { getModelId } from '../lib/models';
+import { findCatalogModel, getModelId, requiredVideoInputs } from '../lib/models';
+import type { VideoCapabilities } from '../lib/models';
 import type { OperationHandler } from './types';
 
 /**
@@ -50,6 +52,80 @@ async function downloadVideo(ctx: IExecuteFunctions, id: string) {
 	return ctx.helpers.prepareBinaryData(buffer, `${id}.mp4`, mime);
 }
 
+export type ReferenceKind = 'image' | 'video';
+
+export interface VideoReference {
+	kind: ReferenceKind;
+	/** https link, or a data:image URL for pictures read from a binary field. */
+	url: string;
+}
+
+/** The `input_references` part of POST /videos. */
+export function referenceParts(refs: VideoReference[]): IDataObject[] {
+	return refs.map((r) =>
+		r.kind === 'video'
+			? { type: 'video_url', video_url: { url: r.url } }
+			: { type: 'image_url', image_url: { url: r.url } },
+	);
+}
+
+/** 10 MB of base64 text, the API limit for a picture sent as a data: URL. */
+const MAX_DATA_URL_LENGTH = 10 * 1024 * 1024;
+
+/**
+ * API rules for references (1 to 4, at most one video, video only by https link) and
+ * what the model takes, from its `video_capabilities`. Undefined when all is fine.
+ */
+export function videoReferencesError(
+	caps: VideoCapabilities | undefined,
+	refs: VideoReference[],
+	frameCount: number,
+	modelId: string,
+): string | undefined {
+	if (refs.length > 4) return `Input References accepts up to 4 items, got ${refs.length}`;
+	const videos = refs.filter((r) => r.kind === 'video');
+	if (videos.length > 1) return 'Input References accepts one video per request';
+	if (videos.some((r) => !/^https:\/\//i.test(r.url))) {
+		return 'A reference video must be an https:// link to the file (mp4, mov or webm, up to 50 MB)';
+	}
+	const big = refs.find((r) => r.url.startsWith('data:') && r.url.length > MAX_DATA_URL_LENGTH);
+	if (big) return 'A reference image from a binary field must be under 10 MB in base64. Use an https link.';
+	if (!caps) return undefined;
+	const takes = caps.input_references ?? [];
+	for (const kind of ['image', 'video'] as const) {
+		if (refs.some((r) => r.kind === kind) && !takes.includes(kind)) {
+			return `${modelId} does not take a reference ${kind}`;
+		}
+	}
+	for (const need of requiredVideoInputs(caps)) {
+		const has =
+			refs.some((r) => r.kind === need) || (need === 'image' && frameCount > 0);
+		if (!has) return `${modelId} needs a source ${need}. Add it in Input References.`;
+	}
+	return undefined;
+}
+
+interface ReferenceParams extends IDataObject {
+	kind?: ReferenceKind;
+	source?: 'binary' | 'url';
+	binaryPropertyName?: string;
+	url?: string;
+}
+
+async function readReference(
+	ctx: IExecuteFunctions,
+	i: number,
+	p: ReferenceParams,
+): Promise<VideoReference> {
+	const kind = p.kind ?? 'image';
+	if (kind === 'video' || p.source === 'url') return { kind, url: (p.url ?? '').trim() };
+	const field = p.binaryPropertyName || 'data';
+	const binary = ctx.helpers.assertBinaryData(i, field);
+	const buffer = await ctx.helpers.getBinaryDataBuffer(i, field);
+	const mime = binary.mimeType === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+	return { kind, url: dataUrlFromBinary(buffer, mime) };
+}
+
 export const generate: OperationHandler = async (ctx, i) => {
 	const model = getModelId(ctx, i);
 	const prompt = ctx.getNodeParameter('prompt', i) as string;
@@ -62,11 +138,25 @@ export const generate: OperationHandler = async (ctx, i) => {
 		if (typeof options[key] === 'string' && options[key]) body[key] = options[key];
 	}
 	if (options.generate_audio === true) body.generate_audio = true;
+	if (typeof options.upscale_factor === 'number' && options.upscale_factor > 0) {
+		body.upscale_factor = options.upscale_factor;
+	}
+	if (typeof options.creativity === 'number' && options.creativity >= 0) {
+		body.creativity = options.creativity;
+	}
 	const frames = [
 		await frameImage(ctx, i, options.firstFrameBinary, options.firstFrameUrl, 'first_frame'),
 		await frameImage(ctx, i, options.lastFrameBinary, options.lastFrameUrl, 'last_frame'),
 	].filter((f): f is IDataObject => f !== undefined);
 	if (frames.length) body.frame_images = frames;
+
+	const params = ctx.getNodeParameter('inputReferences.items', i, []) as ReferenceParams[];
+	const refs: VideoReference[] = [];
+	for (const p of params) refs.push(await readReference(ctx, i, p));
+	const caps = (await findCatalogModel(ctx, 'video', model))?.video_capabilities;
+	const error = videoReferencesError(caps, refs, frames.length, model);
+	if (error) throw new NodeOperationError(ctx.getNode(), error, { itemIndex: i });
+	if (refs.length) body.input_references = referenceParts(refs);
 
 	const job = await hubrisRequest<VideoJob>(ctx, { method: 'POST', path: '/videos', body });
 	return [{ json: job, pairedItem: { item: i } }];
