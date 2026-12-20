@@ -27,7 +27,7 @@ export const videoOperations: INodeProperties = {
 };
 
 export const videoGenerateFields: INodeProperties[] = [
-	modelProperty('searchVideoModels', 'kwaivgi/kling-v3.0-pro', show('generate')),
+	modelProperty('searchVideoModels', 'google/veo-3.1-lite', show('generate')),
 	{
 		displayName: 'Prompt',
 		name: 'prompt',
