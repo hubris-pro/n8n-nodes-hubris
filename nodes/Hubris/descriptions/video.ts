@@ -159,6 +159,15 @@ export const videoGenerateFields: INodeProperties[] = [
 				description: 'Whether to generate sound (models that support audio only)',
 			},
 			{
+				displayName: 'Idempotency Key',
+				name: 'idempotencyKey',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. order-1234-video',
+				description:
+					'A unique string per video, up to 255 characters. A repeated request with the same key returns the job already started instead of starting and paying for a new one.',
+			},
+			{
 				displayName: 'Last Frame Binary Field',
 				name: 'lastFrameBinary',
 				type: 'string',
@@ -171,6 +180,14 @@ export const videoGenerateFields: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				description: 'HTTPS URL of the last-frame image. Ignored when the binary field is set.',
+			},
+			{
+				displayName: 'Provider Options',
+				name: 'providerOptions',
+				type: 'json',
+				default: '{}',
+				description:
+					"Model-specific settings as a JSON object, sent as 'provider.options.&lt;vendor&gt;.parameters'. The keys a model takes are in 'allowed_passthrough_parameters' of GET /videos/models; HeyGen avatars need {\"voice_id\": \"…\"}.",
 			},
 			{
 				displayName: 'Resolution',

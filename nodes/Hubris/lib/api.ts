@@ -19,6 +19,8 @@ export interface HubrisRequestOptions {
 	body?: IDataObject;
 	qs?: IDataObject;
 	timeout?: number;
+	/** Extra request headers, such as `Idempotency-Key`. */
+	headers?: Record<string, string>;
 }
 
 const USER_AGENT = 'n8n-nodes-hubris';
@@ -75,7 +77,12 @@ export async function hubrisRequest<T = IDataObject>(
 	const requestOptions: IHttpRequestOptions = {
 		method: options.method,
 		url: `${await baseUrlOf(ctx)}${options.path}`,
-		headers: { 'User-Agent': USER_AGENT, 'X-Title': CLIENT_TITLE, Accept: 'application/json' },
+		headers: {
+			...options.headers,
+			'User-Agent': USER_AGENT,
+			'X-Title': CLIENT_TITLE,
+			Accept: 'application/json',
+		},
 		json: true,
 		returnFullResponse: true,
 		ignoreHttpStatusErrors: true,
@@ -102,7 +109,7 @@ export async function hubrisRequestBinary(
 	const requestOptions: IHttpRequestOptions = {
 		method: options.method,
 		url: `${await baseUrlOf(ctx)}${options.path}`,
-		headers: { 'User-Agent': USER_AGENT, 'X-Title': CLIENT_TITLE },
+		headers: { ...options.headers, 'User-Agent': USER_AGENT, 'X-Title': CLIENT_TITLE },
 		json: options.body !== undefined,
 		encoding: 'arraybuffer',
 		returnFullResponse: true,

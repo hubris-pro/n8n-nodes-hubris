@@ -4,7 +4,7 @@ import { dataUrlFromBinary } from '../lib/binary';
 import { withCostRub } from '../lib/cost';
 import { issueError, plural } from '../lib/issue';
 import type { Issue } from '../lib/issue';
-import { findCatalogModel, getModelId, requiredVideoInputs } from '../lib/models';
+import { fetchVideoModels, findCatalogModel, getModelId, requiredVideoInputs } from '../lib/models';
 import type { VideoCapabilities } from '../lib/models';
 import type { OperationHandler } from './types';
 
@@ -133,6 +133,102 @@ export function videoReferencesError(
 	return undefined;
 }
 
+/** Vendor slug of a model ID, the key of `provider.options`: 'heygen' for 'heygen/avatar-iv'. */
+export const vendorOf = (modelId: string): string => modelId.split('/')[0];
+
+/**
+ * The 'Provider Options' JSON field: an object, given as text or already parsed by n8n.
+ * Empty text and {} mean no options.
+ */
+export function parseProviderOptions(raw: unknown): { options?: IDataObject; issue?: Issue } {
+	let value: unknown = raw;
+	if (typeof raw === 'string') {
+		if (!raw.trim()) return {};
+		try {
+			value = JSON.parse(raw);
+		} catch {
+			return {
+				issue: {
+					message: "'Provider Options' is not valid JSON",
+					description: 'Enter a JSON object, e.g. {"voice_id": "…"}.',
+				},
+			};
+		}
+	}
+	if (value === undefined || value === null) return {};
+	if (typeof value !== 'object' || Array.isArray(value)) {
+		return {
+			issue: {
+				message: "'Provider Options' must be a JSON object",
+				description: 'Enter settings as keys and values, e.g. {"voice_id": "…"}.',
+			},
+		};
+	}
+	const options = value as IDataObject;
+	return Object.keys(options).length ? { options } : {};
+}
+
+/**
+ * Provider options checked against `allowed_passthrough_parameters` from GET /videos/models
+ * (undefined when the model is not listed there: then the API decides). HeyGen avatars
+ * speak the prompt only in the voice given by `voice_id`.
+ */
+export function videoProviderOptionsError(
+	allowed: string[] | undefined,
+	options: IDataObject | undefined,
+	modelId: string,
+): Issue | undefined {
+	if (allowed === undefined) return undefined;
+	const keys = Object.keys(options ?? {});
+	if (keys.length && !allowed.length) {
+		return {
+			message: `${modelId} takes no 'Provider Options'`,
+			description: "Clear 'Provider Options'.",
+		};
+	}
+	const unknown = keys.find((k) => !allowed.includes(k));
+	if (unknown) {
+		return {
+			message: `'Provider Options' key '${unknown}' is not available for ${modelId}`,
+			description: `Use only: ${allowed.join(', ')}.`,
+		};
+	}
+	if (vendorOf(modelId) === 'heygen' && allowed.includes('voice_id') && !options?.voice_id) {
+		return {
+			message: `${modelId} needs 'voice_id' in 'Provider Options'`,
+			description: 'Add {"voice_id": "…"} with a HeyGen voice: without it the avatar does not speak the prompt.',
+		};
+	}
+	return undefined;
+}
+
+/** `provider` of POST /videos: the options of the model's vendor under `parameters`. */
+export function providerPart(modelId: string, options: IDataObject): IDataObject {
+	return { options: { [vendorOf(modelId)]: { parameters: options } } };
+}
+
+/** The 'Idempotency Key' option as text: an expression such as {{ $json.orderId }} may give a number. */
+export function idempotencyKeyOf(raw: unknown): string {
+	return raw === undefined || raw === null ? '' : String(raw).trim();
+}
+
+/** The 'Idempotency Key' option: up to 255 printable ASCII characters, as an HTTP header takes. */
+export function idempotencyKeyError(key: string): Issue | undefined {
+	if (key.length > 255) {
+		return {
+			message: `'Idempotency Key' has ${key.length} characters, the limit is 255`,
+			description: 'Use a shorter key, e.g. the ID of the order or row the video is for.',
+		};
+	}
+	if (/[^\x20-\x7e]/.test(key)) {
+		return {
+			message: "'Idempotency Key' has characters an HTTP header cannot carry",
+			description: 'Use Latin letters, digits and punctuation, e.g. order-1234-video.',
+		};
+	}
+	return undefined;
+}
+
 interface ReferenceParams extends IDataObject {
 	kind?: ReferenceKind;
 	source?: 'binary' | 'url';
@@ -186,7 +282,26 @@ export const generate: OperationHandler = async (ctx, i) => {
 	if (issue) throw issueError(ctx, i, issue);
 	if (refs.length) body.input_references = referenceParts(refs);
 
-	const job = await hubrisRequest<VideoJob>(ctx, { method: 'POST', path: '/videos', body });
+	const provider = parseProviderOptions(options.providerOptions);
+	if (provider.issue) throw issueError(ctx, i, provider.issue);
+	if (provider.options || vendorOf(model) === 'heygen') {
+		const row = (await fetchVideoModels(ctx)).find((m) => m.id === model);
+		const allowed = row ? (row.allowed_passthrough_parameters ?? []) : undefined;
+		const optionsIssue = videoProviderOptionsError(allowed, provider.options, model);
+		if (optionsIssue) throw issueError(ctx, i, optionsIssue);
+	}
+	if (provider.options) body.provider = providerPart(model, provider.options);
+
+	const key = idempotencyKeyOf(options.idempotencyKey);
+	const keyIssue = idempotencyKeyError(key);
+	if (keyIssue) throw issueError(ctx, i, keyIssue);
+
+	const job = await hubrisRequest<VideoJob>(ctx, {
+		method: 'POST',
+		path: '/videos',
+		body,
+		headers: key ? { 'Idempotency-Key': key } : undefined,
+	});
 	return [{ json: job, pairedItem: { item: i } }];
 };
 
