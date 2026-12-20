@@ -61,6 +61,9 @@ export function buildImageBody(r: ImageRequest): IDataObject {
 		body.output_compression = o.output_compression;
 	}
 	if (typeof o.seed === 'number' && o.seed !== 0) body.seed = o.seed;
+	for (const key of ['frame_count', 'frame_duration_ms'] as const) {
+		if (typeof o[key] === 'number' && o[key] > 0) body[key] = o[key];
+	}
 	if (r.references.length) body.input_references = r.references.map(imagePart);
 	if (r.markup) body.markup = imagePart(r.markup);
 	const provider = imageProviderPart(r);
@@ -91,6 +94,60 @@ export function buildChatImageBody(r: ImageRequest): IDataObject {
 	if (typeof o.background === 'string' && o.background) config.background = o.background;
 	if (Object.keys(config).length) body.image_config = config;
 	return body;
+}
+
+const FRAME_LIMITS = {
+	frame_count: { label: 'Frame Count', min: 2, max: 64 },
+	frame_duration_ms: { label: 'Frame Duration (Ms)', min: 20, max: 2000 },
+} as const;
+
+/**
+ * Output format and GIF frames: frames need GIF output and stay within the API ranges,
+ * and the format must be one the model lists in `image_capabilities.output_format`.
+ */
+export function imageFormatError(
+	caps: ImageCapabilities | undefined,
+	options: IDataObject,
+	modelId: string,
+): Issue | undefined {
+	const format = typeof options.output_format === 'string' ? options.output_format : '';
+	const framed = Object.keys(FRAME_LIMITS).some((k) => typeof options[k] === 'number' && (options[k] as number) > 0);
+	if (caps?.endpoint === CHAT_ENDPOINT && (framed || format === 'gif')) {
+		return {
+			message: `${modelId} draws in chat and makes no animated GIF`,
+			description: "Clear the GIF settings, or pick a model that lists GIF, e.g. openai/gpt-image-2.6-flare.",
+		};
+	}
+	if (caps && format === 'gif' && !(caps.output_format ?? []).includes('gif')) {
+		return {
+			message: `'Output Format' gif is not available for ${modelId}`,
+			description: 'Pick a model that lists GIF, e.g. openai/gpt-image-2.6-flare, or another format.',
+		};
+	}
+	for (const [key, limit] of Object.entries(FRAME_LIMITS)) {
+		const value = options[key];
+		if (typeof value !== 'number' || value <= 0) continue;
+		if (format !== 'gif') {
+			return {
+				message: `'${limit.label}' works only with 'Output Format' GIF`,
+				description: `Set 'Output Format' to GIF, or clear '${limit.label}'.`,
+			};
+		}
+		if (value < limit.min || value > limit.max) {
+			return {
+				message: `'${limit.label}' ${value} is out of range`,
+				description: `Use a value from ${limit.min} to ${limit.max}.`,
+			};
+		}
+	}
+	const formats = caps?.endpoint === CHAT_ENDPOINT ? [] : (caps?.output_format ?? []);
+	if (format && formats.length && !formats.includes(format)) {
+		return {
+			message: `'Output Format' ${format} is not available for ${modelId}`,
+			description: `Choose one of: ${formats.join(', ')}, or Model Default.`,
+		};
+	}
+	return undefined;
 }
 
 /** Input image count, mask and markup checked against the model's `image_capabilities`. */
@@ -204,7 +261,7 @@ export const generate: OperationHandler = async (ctx, i) => {
 	}
 
 	const caps = (await findCatalogModel(ctx, 'image', model))?.image_capabilities;
-	const issue = imageCapsError(caps, request, model);
+	const issue = imageCapsError(caps, request, model) ?? imageFormatError(caps, options, model);
 	if (issue) throw issueError(ctx, i, issue);
 
 	let images: GeneratedImage[];

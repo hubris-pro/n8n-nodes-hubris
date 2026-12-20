@@ -108,6 +108,24 @@ export const imageFields: INodeProperties[] = [
 					"Transparent background works with PNG and WebP output, on models marked 'transparent background'",
 			},
 			{
+				displayName: 'Frame Count',
+				name: 'frame_count',
+				type: 'number',
+				default: 0,
+				typeOptions: { minValue: 0, maxValue: 64, numberPrecision: 0 },
+				description:
+					"Number of frames of an animated GIF, from 2 to 64, on models that list GIF. The model draws all frames on one sheet up to 3840 px, so many frames need a smaller 'Size'. Needs 'Output Format' GIF; 0 keeps the model default.",
+			},
+			{
+				displayName: 'Frame Duration (Ms)',
+				name: 'frame_duration_ms',
+				type: 'number',
+				default: 0,
+				typeOptions: { minValue: 0, maxValue: 2000, numberPrecision: 0 },
+				description:
+					"How long each GIF frame is shown, from 20 to 2000 milliseconds. Needs 'Output Format' GIF. 0 keeps the model default.",
+			},
+			{
 				displayName: 'Markup Binary Field',
 				name: 'markupBinaryProperty',
 				type: 'string',

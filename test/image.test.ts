@@ -5,6 +5,7 @@ import {
 	buildImageBody,
 	chatImages,
 	imageCapsError,
+	imageFormatError,
 	imageProviderPart,
 } from '../nodes/Hubris/operations/image';
 
@@ -178,5 +179,47 @@ describe('image provider options', () => {
 			message: "'Provider Options' is not available for google/gemini-3-pro-image, which draws in chat",
 			description: "Clear 'Provider Options', or pick a model not marked 'draws in chat'.",
 		});
+	});
+});
+
+describe('GIF frames and output format', () => {
+	const gpt = { endpoint: '/v1/images/generations', output_format: ['png', 'jpeg', 'webp', 'gif'] };
+	it('sends frame_count and frame_duration_ms with GIF output', () => {
+		const body = buildImageBody({
+			model: 'openai/gpt-image-2.6-flare',
+			prompt: 'p',
+			options: { output_format: 'gif', frame_count: 8, frame_duration_ms: 120 },
+			references: [],
+		});
+		expect(body).toMatchObject({ output_format: 'gif', frame_count: 8, frame_duration_ms: 120 });
+		expect(buildImageBody({ model: 'm', prompt: 'p', options: { frame_count: 0 }, references: [] })).not.toHaveProperty('frame_count');
+	});
+
+	it('needs GIF output and the API ranges for frames', () => {
+		expect(imageFormatError(gpt, { frame_count: 8 }, 'm')).toEqual({
+			message: "'Frame Count' works only with 'Output Format' GIF",
+			description: "Set 'Output Format' to GIF, or clear 'Frame Count'.",
+		});
+		expect(imageFormatError(gpt, { output_format: 'gif', frame_count: 1 }, 'm')?.message).toBe("'Frame Count' 1 is out of range");
+		expect(imageFormatError(gpt, { output_format: 'gif', frame_duration_ms: 10 }, 'm')?.description).toBe('Use a value from 20 to 2000.');
+		expect(imageFormatError(gpt, { output_format: 'gif', frame_count: 64, frame_duration_ms: 2000 }, 'm')).toBeUndefined();
+	});
+
+	it('refuses an output format the model does not list', () => {
+		expect(imageFormatError({ output_format: ['jpeg', 'png'] }, { output_format: 'gif' }, 'black-forest-labs/flux-3-1-image')).toEqual({
+			message: "'Output Format' gif is not available for black-forest-labs/flux-3-1-image",
+			description: 'Pick a model that lists GIF, e.g. openai/gpt-image-2.6-flare, or another format.',
+		});
+		expect(imageFormatError({ output_format: ['jpeg', 'png'] }, { output_format: 'webp' }, 'm')?.description).toBe(
+			'Choose one of: jpeg, png, or Model Default.',
+		);
+		expect(imageFormatError({ output_format: [] }, { output_format: 'gif', frame_count: 4 }, 'google/imagen')?.message).toBe(
+			"'Output Format' gif is not available for google/imagen",
+		);
+		expect(
+			imageFormatError({ endpoint: '/v1/chat/completions', output_format: ['png', 'gif'] }, { frame_count: 4 }, 'openai/gpt-5.4-image-2')?.message,
+		).toBe('openai/gpt-5.4-image-2 draws in chat and makes no animated GIF');
+		expect(imageFormatError({ output_format: [] }, { output_format: 'webp' }, 'm')).toBeUndefined();
+		expect(imageFormatError(undefined, { output_format: 'webp' }, 'm')).toBeUndefined();
 	});
 });
