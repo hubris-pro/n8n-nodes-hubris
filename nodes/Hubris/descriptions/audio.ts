@@ -119,10 +119,73 @@ export const audioSpeechFields: INodeProperties[] = [
 		type: 'options',
 		typeOptions: { loadOptionsMethod: 'getVoices', loadOptionsDependsOn: ['model.value'] },
 		default: '',
-		required: true,
 		description:
-			'Voices of the selected model. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+			'Voices of the selected model. Choose \'None\' when \'Input References\' set the voice. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 		displayOptions: show('speech'),
+	},
+	{
+		displayName: 'Input References',
+		name: 'inputReferences',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		placeholder: 'Add Reference',
+		default: {},
+		description:
+			"Samples for models marked 'voice samples' in the list: recordings of the voice to speak with (up to the number shown there), or one picture to match a voice to, or one video to make sound for. With samples, set 'Voice' to 'None'.",
+		displayOptions: show('speech'),
+		options: [
+			{
+				name: 'items',
+				displayName: 'Reference',
+				values: [
+					{
+						displayName: 'Content',
+						name: 'kind',
+						type: 'options',
+						default: 'audio',
+						options: [
+							{ name: 'Image', value: 'image', description: 'A voice that matches the picture' },
+							{
+								name: 'Video',
+								value: 'video',
+								description: 'Speech, sound effects and music for the video. HTTPS link only.',
+							},
+							{ name: 'Voice Sample', value: 'audio', description: 'A recording of the voice to speak with' },
+						],
+					},
+					{
+						displayName: 'Content Source',
+						name: 'source',
+						type: 'options',
+						// 'url' by default: for a video this field is hidden, and its default decides
+						// whether n8n keeps the URL below.
+						default: 'url',
+						options: [
+							{ name: 'Binary Field', value: 'binary' },
+							{ name: 'URL', value: 'url' },
+						],
+						displayOptions: { show: { kind: ['audio', 'image'] } },
+					},
+					{
+						displayName: 'Input Binary Field',
+						name: 'binaryPropertyName',
+						type: 'string',
+						default: 'data',
+						hint: 'The name of the input binary field with the file, up to 20 MB',
+						displayOptions: { show: { kind: ['audio', 'image'], source: ['binary'] } },
+					},
+					{
+						displayName: 'URL',
+						name: 'url',
+						type: 'string',
+						default: '',
+						placeholder: 'e.g. https://example.com/voice.wav',
+						description: 'Public HTTPS link to the file, up to 2048 characters',
+						displayOptions: { hide: { source: ['binary'] } },
+					},
+				],
+			},
+		],
 	},
 	{
 		displayName: 'Options',
@@ -154,6 +217,14 @@ export const audioSpeechFields: INodeProperties[] = [
 				],
 				description:
 					'Audio container of the output file. When not set, MP3 is used, or PCM (raw 16-bit audio without a header) for models without MP3.',
+			},
+			{
+				displayName: 'Separate Tracks',
+				name: 'separateTracks',
+				type: 'boolean',
+				default: false,
+				description:
+					"Whether to split one recording into speech, sound effects and music (models marked 'splits tracks'). Put exactly one voice sample, WAV or MP3 from 2 seconds to 6 minutes, in 'Input References'. Each track comes in its own binary field.",
 			},
 			{
 				displayName: 'Speed',
