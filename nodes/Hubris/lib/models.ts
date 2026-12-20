@@ -94,7 +94,7 @@ export type Modality =
  * One catalog request per modality per context: every item of an execution and
  * every keystroke of a list search reuse it.
  */
-const catalogCache = new WeakMap<object, Map<string, Promise<CatalogModel[]>>>();
+const catalogCache = new WeakMap<object, Map<string, Promise<unknown>>>();
 
 export async function fetchCatalog(ctx: HubrisContext, modality: Modality): Promise<CatalogModel[]> {
 	let byModality = catalogCache.get(ctx);
@@ -102,7 +102,7 @@ export async function fetchCatalog(ctx: HubrisContext, modality: Modality): Prom
 		byModality = new Map();
 		catalogCache.set(ctx, byModality);
 	}
-	let pending = byModality.get(modality);
+	let pending = byModality.get(modality) as Promise<CatalogModel[]> | undefined;
 	if (!pending) {
 		pending = hubrisRequest<{ data: CatalogModel[] }>(ctx, {
 			method: 'GET',
@@ -111,6 +111,31 @@ export async function fetchCatalog(ctx: HubrisContext, modality: Modality): Prom
 		}).then((body) => body.data ?? []);
 		byModality.set(modality, pending);
 		pending.catch(() => byModality?.delete(modality));
+	}
+	return pending;
+}
+
+/** A row of GET /videos/models: what POST /videos takes in `provider.options`. */
+export interface VideoModel {
+	id: string;
+	allowed_passthrough_parameters?: string[];
+}
+
+/** GET /videos/models, once per context. Needs the API key, unlike GET /models. */
+export async function fetchVideoModels(ctx: HubrisContext): Promise<VideoModel[]> {
+	let cached = catalogCache.get(ctx);
+	if (!cached) {
+		cached = new Map();
+		catalogCache.set(ctx, cached);
+	}
+	const key = 'videos/models';
+	let pending = cached.get(key) as Promise<VideoModel[]> | undefined;
+	if (!pending) {
+		pending = hubrisRequest<{ data: VideoModel[] }>(ctx, { method: 'GET', path: '/videos/models' }).then(
+			(body) => body.data ?? [],
+		);
+		cached.set(key, pending);
+		pending.catch(() => cached?.delete(key));
 	}
 	return pending;
 }
