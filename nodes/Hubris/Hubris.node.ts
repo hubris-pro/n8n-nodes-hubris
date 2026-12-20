@@ -17,6 +17,7 @@ import { imageFields, imageOperations } from './descriptions/image';
 import { documentFields, documentOperations } from './descriptions/rerank';
 import { textChatFields, textOperations, textResponsesFields } from './descriptions/text';
 import { videoGenerateFields, videoGetFields, videoOperations } from './descriptions/video';
+import { youtubeFields, youtubeOperations } from './descriptions/youtube';
 import * as account from './operations/account';
 import * as audio from './operations/audio';
 import * as decisions from './operations/decisions';
@@ -26,6 +27,7 @@ import * as rerank from './operations/rerank';
 import * as text from './operations/text';
 import type { OperationHandler } from './operations/types';
 import * as video from './operations/video';
+import * as youtube from './operations/youtube';
 
 const operations: Record<string, OperationHandler> = {
 	'account.getKey': account.getKey,
@@ -39,6 +41,7 @@ const operations: Record<string, OperationHandler> = {
 	'text.responses': text.responses,
 	'video.generate': video.generate,
 	'video.get': video.get,
+	'youtube.transcribe': youtube.transcribe,
 };
 
 export class Hubris implements INodeType {
@@ -50,7 +53,7 @@ export class Hubris implements INodeType {
 		version: [1],
 		subtitle: '={{ $parameter["operation"] + ": " + $parameter["resource"] }}',
 		description:
-			'Chat, images, audio, video, embeddings, rerank and decisions from 500+ models with one Hubris API key',
+			'Chat, images, audio, video, YouTube transcripts, embeddings, rerank and decisions from 500+ models with one Hubris API key',
 		defaults: { name: 'Hubris' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
@@ -71,6 +74,7 @@ export class Hubris implements INodeType {
 					{ name: 'Image', value: 'image' },
 					{ name: 'Text', value: 'text' },
 					{ name: 'Video', value: 'video' },
+					{ name: 'YouTube', value: 'youtube' },
 				],
 				default: 'text',
 			},
@@ -91,6 +95,8 @@ export class Hubris implements INodeType {
 			videoOperations,
 			...videoGenerateFields,
 			...videoGetFields,
+			youtubeOperations,
+			...youtubeFields,
 			accountOperations,
 		],
 	};
