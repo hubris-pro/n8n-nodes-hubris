@@ -29,7 +29,7 @@ export const embeddingsFields: INodeProperties[] = [
 		typeOptions: { rows: 3 },
 		default: '',
 		description:
-			"Text to embed, or a JSON array of strings for a batch. With 'Input Images' the text is optional, and the text and pictures make one vector.",
+			"Text to embed, or a JSON array of strings for a batch. With 'Input Images' or 'Input Media' the text is optional, and everything together makes one vector.",
 		displayOptions: show,
 	},
 	{
@@ -71,6 +71,43 @@ export const embeddingsFields: INodeProperties[] = [
 						default: '',
 						placeholder: 'e.g. https://example.com/photo.jpg',
 						displayOptions: { show: { source: ['url'] } },
+					},
+				],
+			},
+		],
+	},
+	{
+		displayName: 'Input Media',
+		name: 'inputMedia',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		placeholder: 'Add Input Media',
+		default: {},
+		description:
+			"Recordings, videos and documents from binary fields, embedded together with the text, on models marked 'audio', 'video' or 'documents' in the list. Up to about 26 MB of files in all, together with 'Input Images'.",
+		displayOptions: show,
+		options: [
+			{
+				name: 'items',
+				displayName: 'Input Media',
+				values: [
+					{
+						displayName: 'Content',
+						name: 'kind',
+						type: 'options',
+						default: 'audio',
+						options: [
+							{ name: 'Audio', value: 'audio' },
+							{ name: 'Document', value: 'file', description: 'PDF and other files' },
+							{ name: 'Video', value: 'video' },
+						],
+					},
+					{
+						displayName: 'Input Binary Field',
+						name: 'binaryPropertyName',
+						type: 'string',
+						default: 'data',
+						hint: 'The name of the input binary field with the file',
 					},
 				],
 			},
