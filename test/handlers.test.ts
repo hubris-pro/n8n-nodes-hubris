@@ -126,6 +126,47 @@ describe('Embed request', () => {
 	});
 });
 
+describe('Embed request with Input Media', () => {
+	it('reads a binary field into an input_audio part with its MIME type', async () => {
+		const { ctx, sent } = fakeCtx(
+			{ model: { value: 'google/gemini-embedding-2' }, input: '', inputMedia: { items: [{ kind: 'audio', binaryPropertyName: 'rec' }] }, options: {} },
+			(req) =>
+				path(req) === '/models'
+					? { body: { data: [{ id: 'google/gemini-embedding-2', embedding_capabilities: { inputs: ['text', 'image', 'file', 'audio', 'video'] } }] } }
+					: { body: { model: 'google/gemini-embedding-2', data: [{ index: 0, embedding: [0.1] }], usage: {} } },
+			{ rec: { data: Buffer.from('RIFF'), mimeType: 'audio/wav', fileName: 'a.wav' } },
+		);
+		await embed(ctx, 0);
+		expect(sent.map(path)).toEqual(['/models', '/embeddings']);
+		expect(sent[1].body?.input).toEqual([
+			{ content: [{ type: 'input_audio', input_audio: { data: `data:audio/wav;base64,${Buffer.from('RIFF').toString('base64')}` } }] },
+		]);
+	});
+});
+
+describe('Embed request refused before sending', () => {
+	it('sends nothing for a PDF marked as audio, or audio on a text-and-image model', async () => {
+		const route = (req: SentRequest) =>
+			path(req) === '/models'
+				? { body: { data: [{ id: 'cohere/embed-v4', embedding_capabilities: { inputs: ['image', 'text'] } }] } }
+				: { body: { data: [] } };
+		const pdf = fakeCtx(
+			{ model: { value: 'cohere/embed-v4' }, input: 'x', inputMedia: { items: [{ kind: 'audio', binaryPropertyName: 'doc' }] }, options: {} },
+			route,
+			{ doc: { data: Buffer.from('%PDF'), mimeType: 'application/pdf', fileName: 'a.pdf' } },
+		);
+		await expect(embed(pdf.ctx, 0)).rejects.toThrow("'Input Media' item 1 is a application/pdf file, not audio");
+		expect(pdf.sent).toHaveLength(0);
+		const audio = fakeCtx(
+			{ model: { value: 'cohere/embed-v4' }, input: 'x', inputMedia: { items: [{ kind: 'audio', binaryPropertyName: 'rec' }] }, options: {} },
+			route,
+			{ rec: { data: Buffer.from('ID3'), mimeType: 'audio/mpeg', fileName: 'a.mp3' } },
+		);
+		await expect(embed(audio.ctx, 0)).rejects.toThrow("cohere/embed-v4 does not take audio in 'Input Media'");
+		expect(audio.sent.map(path)).toEqual(['/models']);
+	});
+});
+
 describe('Image request with mask and provider options', () => {
 	it('sends both in one black-forest-labs object', async () => {
 		const flux = { id: 'black-forest-labs/flux-3-1-image', image_capabilities: { endpoint: '/v1/images/generations', input_references: { min: 0, max: 4 }, region_edit: 'mask' } };

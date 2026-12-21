@@ -219,6 +219,10 @@ export function capabilityLabel(model: CatalogModel): string | undefined {
 		model.rerank_capabilities?.inputs?.includes('image') ||
 		model.embedding_capabilities?.inputs?.includes('image');
 	if (takesImages) notes.push('text and images');
+	const embedInputs = model.embedding_capabilities?.inputs ?? [];
+	if (embedInputs.includes('audio')) notes.push('audio');
+	if (embedInputs.includes('video')) notes.push('video');
+	if (embedInputs.includes('file')) notes.push('documents');
 	return notes.length ? notes.join(' · ') : undefined;
 }
 
