@@ -2,6 +2,11 @@
 
 All notable changes to `n8n-nodes-hubris`. Versions follow [semver](https://semver.org); every version is published from GitHub Actions with npm provenance.
 
+## 0.4.2 — 2026-12-21
+
+### Added
+- **Embedding → Embed**: **Input Media** — recordings, videos and documents from binary fields are embedded together with the text into one vector, on models whose catalog row lists them (`google/gemini-embedding-2`). The model list marks *audio*, *video* and *documents*.
+
 ## 0.4.1 — 2026-12-21
 
 ### Added
