@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-hubris",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"publishConfig": { "access": "public" },
 	"description": "n8n nodes for Hubris — one API key for Claude, GPT, Gemini, DeepSeek and 500+ models: chat, images, audio, video, YouTube transcripts, embeddings, rerank",
 	"license": "MIT",
