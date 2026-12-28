@@ -2,6 +2,11 @@
 
 All notable changes to `n8n-nodes-hubris`. Versions follow [semver](https://semver.org); every version is published from GitHub Actions with npm provenance.
 
+## 0.4.3 — 2026-12-28
+
+### Changed
+- Package contact: the author email is now `support@hubris.pro`. No changes to the nodes.
+
 ## 0.4.2 — 2026-12-21
 
 ### Added
